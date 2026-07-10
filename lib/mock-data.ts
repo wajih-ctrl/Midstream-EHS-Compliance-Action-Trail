@@ -329,10 +329,10 @@ export const MOCK_PSI_GAPS: PSIGap[] = [
     uploadedEvidenceIds: ['EVD-005', 'EVD-006'],
     status: 'Closed', reviewStatus: 'Approved', closeoutStatus: 'Closed',
     createdBy: 'Maya Chen', createdDate: '2026-04-28T09:00:00Z', lastUpdated: '2026-06-28T15:00:00Z',
-    closedDate: '2026-06-28', closedBy: 'Rachel Foster',
+    closedDate: '2026-06-28', closedBy: 'Maya Chen',
     closeoutSummary: 'Operating procedure OP-PUMP-401 updated to reflect revised discharge pressure limit of 1,380 psi. Engineer sign-off obtained from mechanical engineering. Document filed in PSI record system.',
     comments: [], activityHistory: [
-      { id: 'act-60', recordType: 'psi-gap', recordId: 'PSI-2026-0068', action: 'closed', description: 'PSI gap closed. All evidence approved by Rachel Foster.', user: 'Rachel Foster', userRole: 'Auditor / Reviewer', timestamp: '2026-06-28T15:00:00Z' },
+      { id: 'act-60', recordType: 'psi-gap', recordId: 'PSI-2026-0068', action: 'closed', description: 'PSI gap closed by Compliance Manager after auditor recommendation.', user: 'Maya Chen', userRole: 'Compliance Manager', timestamp: '2026-06-28T15:00:00Z' },
     ],
   },
   {
@@ -717,9 +717,9 @@ export const MOCK_ACTIVITY_FEED: ActivityEvent[] = [
   { id: 'feed-01', recordType: 'evidence', recordId: 'EVD-002', action: 'evidence_uploaded', description: 'Uploaded RV204 manufacturer datasheet for PSI-2026-0142', user: 'Alex Morgan', userRole: 'Operations Manager', timestamp: '2026-07-08T14:22:00Z' },
   { id: 'feed-02', recordType: 'psi-gap', recordId: 'PSI-2026-0142', action: 'comment_added', description: 'Requested engineer sign-off from Ariel for PSI-2026-0142', user: 'Maya Chen', userRole: 'Compliance Manager', timestamp: '2026-07-08T13:50:00Z' },
   { id: 'feed-03', recordType: 'psi-gap', recordId: 'PSI-2026-0142', action: 'linked', description: 'Linked field note FN-2026-109 to PSI-2026-0142', user: 'Luis Ramirez', userRole: 'Field Supervisor', timestamp: '2026-07-07T08:30:00Z' },
-  { id: 'feed-04', recordType: 'evidence', recordId: 'EVD-001', action: 'evidence_approved', description: 'Approved field verification photo for PSI-2026-0142', user: 'Rachel Foster', userRole: 'Auditor / Reviewer', timestamp: '2026-07-05T14:00:00Z' },
+  { id: 'feed-04', recordType: 'evidence', recordId: 'EVD-001', action: 'evidence_approved', description: 'Compliance approved field verification photo for PSI-2026-0142 after auditor recommendation', user: 'Maya Chen', userRole: 'Compliance Manager', timestamp: '2026-07-05T14:00:00Z' },
   { id: 'feed-05', recordType: 'corrective-action', recordId: 'CA-2026-080', action: 'escalated', description: 'Escalated overdue MOC corrective action CA-2026-080', user: 'Jordan Blake', userRole: 'EHS Manager', timestamp: '2026-07-06T09:00:00Z' },
   { id: 'feed-06', recordType: 'corrective-action', recordId: 'CA-2026-078', action: 'status_changed', description: 'CA-2026-078 submitted for review — training records complete', user: 'Jordan Blake', userRole: 'EHS Manager', timestamp: '2026-07-07T09:00:00Z' },
   { id: 'feed-07', recordType: 'psi-gap', recordId: 'PSI-2026-0133', action: 'owner_assigned', description: 'Assigned PSI-2026-0133 to Jordan Blake', user: 'Maya Chen', userRole: 'Compliance Manager', timestamp: '2026-07-05T11:00:00Z' },
-  { id: 'feed-08', recordType: 'psi-gap', recordId: 'PSI-2026-0068', action: 'closed', description: 'PSI gap PSI-2026-0068 closed — all evidence approved', user: 'Rachel Foster', userRole: 'Auditor / Reviewer', timestamp: '2026-06-28T15:00:00Z' },
+  { id: 'feed-08', recordType: 'psi-gap', recordId: 'PSI-2026-0068', action: 'closed', description: 'PSI gap PSI-2026-0068 closed by Compliance Manager after evidence approval', user: 'Maya Chen', userRole: 'Compliance Manager', timestamp: '2026-06-28T15:00:00Z' },
 ];

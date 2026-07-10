@@ -42,7 +42,7 @@ function FileIcon({ type }: { type: string }) {
 
 export default function EvidencePage() {
   const router = useRouter();
-  const { evidence, psiGaps, correctiveActions, currentUser, updateEvidenceStatus } = useAppStore();
+  const { evidence, psiGaps, correctiveActions, currentUser, currentRole, updateEvidenceStatus, recommendEvidence } = useAppStore();
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<EvidenceType | ''>('');
@@ -52,6 +52,9 @@ export default function EvidencePage() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewDecision, setReviewDecision] = useState<'approve' | 'reject' | null>(null);
+  const canRecommendEvidence = currentRole === 'Auditor / Reviewer';
+  const canMakeFinalDecision = currentRole === 'Compliance Manager';
+  const canActOnEvidence = canRecommendEvidence || canMakeFinalDecision;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -94,6 +97,22 @@ export default function EvidencePage() {
 
   function handleReview() {
     if (!selected || !reviewDecision) return;
+    if (canRecommendEvidence) {
+      recommendEvidence(
+        selected.id,
+        reviewDecision === 'approve' ? 'Approve' : 'Reject',
+        reviewComment,
+        currentUser.name,
+      );
+      toast.success('Recommendation submitted to Compliance Manager');
+      setReviewOpen(false);
+      setReviewComment('');
+      setReviewDecision(null);
+      setSelected(null);
+      return;
+    }
+
+    if (!canMakeFinalDecision) return;
     updateEvidenceStatus(
       selected.id,
       reviewDecision === 'approve' ? 'Approved' : 'Rejected',
@@ -115,7 +134,7 @@ export default function EvidencePage() {
           <div>
             <h1 className="text-xl font-bold">Evidence Library</h1>
             <p className="text-sm text-muted-foreground mt-0.5">
-              All uploaded evidence linked to PSI gaps and corrective actions — review status, approvals, and file details.
+              All uploaded evidence linked to PSI gaps and corrective actions - review status, recommendations, final decisions, and file details.
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -213,7 +232,9 @@ export default function EvidencePage() {
                         {format(new Date(ev.uploadDate), 'MMM d, yyyy')}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground">
-                        {ev.reviewer || <span className="text-muted-foreground/50">Unassigned</span>}
+                        {ev.reviewRecommendation ? (
+                          <span className="text-indigo-700">{ev.reviewRecommendation} recommended</span>
+                        ) : ev.reviewer || <span className="text-muted-foreground/50">Unassigned</span>}
                       </td>
                       <td className="px-4 py-3"><EvidenceStatusBadge status={ev.reviewStatus} /></td>
                       <td className="px-4 py-3">
@@ -289,40 +310,69 @@ export default function EvidencePage() {
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-medium text-muted-foreground">Reviewer Comment</label>
-                <Textarea
-                  placeholder="Add a review comment (optional)…"
-                  value={reviewComment}
-                  onChange={e => setReviewComment(e.target.value)}
-                  className="mt-1 min-h-[70px] text-sm resize-none"
-                />
-              </div>
+              {selected.reviewRecommendation && (
+                <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900">
+                  <p className="font-semibold">Auditor recommendation: {selected.reviewRecommendation}</p>
+                  <p className="mt-1 text-indigo-800">
+                    {selected.recommendedBy || selected.reviewer}
+                    {selected.recommendationDate ? ` on ${format(new Date(selected.recommendationDate), 'MMM d, yyyy')}` : ''}
+                  </p>
+                  {selected.reviewerComment && <p className="mt-2 leading-relaxed">{selected.reviewerComment}</p>}
+                </div>
+              )}
 
-              <div className="flex gap-2">
-                <button onClick={() => setReviewDecision('approve')}
-                  className={cn('flex-1 flex items-center justify-center gap-1.5 h-9 rounded-md border text-xs font-medium transition-all',
-                    reviewDecision === 'approve'
-                      ? 'bg-emerald-600 text-white border-emerald-600'
-                      : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50')}>
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                </button>
-                <button onClick={() => setReviewDecision('reject')}
-                  className={cn('flex-1 flex items-center justify-center gap-1.5 h-9 rounded-md border text-xs font-medium transition-all',
-                    reviewDecision === 'reject'
-                      ? 'bg-red-600 text-white border-red-600'
-                      : 'border-red-200 text-red-700 hover:bg-red-50')}>
-                  <XCircle className="h-3.5 w-3.5" /> Reject
-                </button>
-              </div>
+              {canActOnEvidence ? (
+                <>
+                  <div>
+                    <label className="text-xs font-medium text-muted-foreground">
+                      {canRecommendEvidence ? 'Reviewer Recommendation Comment' : 'Final Decision Comment'}
+                    </label>
+                    <Textarea
+                      placeholder={canRecommendEvidence ? 'Add a recommendation comment (optional)...' : 'Add a final decision comment (optional)...'}
+                      value={reviewComment}
+                      onChange={e => setReviewComment(e.target.value)}
+                      className="mt-1 min-h-[70px] text-sm resize-none"
+                    />
+                  </div>
+
+                  <div className="flex gap-2">
+                    <button onClick={() => setReviewDecision('approve')}
+                      className={cn('flex-1 flex items-center justify-center gap-1.5 h-9 rounded-md border text-xs font-medium transition-all',
+                        reviewDecision === 'approve'
+                          ? 'bg-emerald-600 text-white border-emerald-600'
+                          : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50')}>
+                      <CheckCircle2 className="h-3.5 w-3.5" /> {canRecommendEvidence ? 'Recommend Approval' : 'Approve Evidence'}
+                    </button>
+                    <button onClick={() => setReviewDecision('reject')}
+                      className={cn('flex-1 flex items-center justify-center gap-1.5 h-9 rounded-md border text-xs font-medium transition-all',
+                        reviewDecision === 'reject'
+                          ? 'bg-red-600 text-white border-red-600'
+                          : 'border-red-200 text-red-700 hover:bg-red-50')}>
+                      <XCircle className="h-3.5 w-3.5" /> {canRecommendEvidence ? 'Recommend Rejection' : 'Reject Evidence'}
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
+                  Evidence decisions are handled by Auditor / Reviewer recommendations and Compliance Manager final approval.
+                </div>
+              )}
             </div>
           )}
           <DialogFooter className="gap-2">
             <Button variant="outline" size="sm" onClick={() => { setReviewOpen(false); setReviewDecision(null); }}>Cancel</Button>
-            <Button size="sm" disabled={!reviewDecision} onClick={handleReview}
-              className={cn(reviewDecision === 'approve' ? 'bg-emerald-600 hover:bg-emerald-700' : reviewDecision === 'reject' ? 'bg-red-600 hover:bg-red-700' : '')}>
-              {reviewDecision === 'approve' ? 'Confirm Approval' : reviewDecision === 'reject' ? 'Confirm Rejection' : 'Submit Review'}
-            </Button>
+            {canActOnEvidence && (
+              <Button size="sm" disabled={!reviewDecision} onClick={handleReview}
+                className={cn(reviewDecision === 'approve' ? 'bg-emerald-600 hover:bg-emerald-700' : reviewDecision === 'reject' ? 'bg-red-600 hover:bg-red-700' : '')}>
+                {canRecommendEvidence
+                  ? 'Submit Recommendation'
+                  : reviewDecision === 'approve'
+                    ? 'Record Final Approval'
+                    : reviewDecision === 'reject'
+                      ? 'Record Final Rejection'
+                      : 'Submit Final Decision'}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

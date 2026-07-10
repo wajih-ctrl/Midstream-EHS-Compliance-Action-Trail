@@ -50,6 +50,7 @@ interface AppStore {
   // Evidence actions
   addEvidence: (ev: Evidence) => void;
   updateEvidenceStatus: (evId: string, status: EvidenceStatus, reviewerComment?: string, reviewer?: string) => void;
+  recommendEvidence: (evId: string, recommendation: 'Approve' | 'Reject', reviewerComment?: string, reviewer?: string) => void;
 
   // Field Note actions
   addFieldNote: (note: FieldNote) => void;
@@ -309,6 +310,36 @@ export const useAppStore = create<AppStore>()(
             const allApproved = linked.length > 0 && linked.every(e => e.reviewStatus === 'Approved');
             const reviewStatus: PSIGap['reviewStatus'] = status === 'Rejected' ? 'Rejected' : allApproved ? 'Approved' : 'Pending Review';
             return { ...g, reviewStatus, activityHistory: [...g.activityHistory, event], lastUpdated: new Date().toISOString() };
+          }) : s.psiGaps;
+          return { evidence: updatedEvidence, psiGaps: updatedGaps, activityFeed: [event, ...s.activityFeed] };
+        });
+      },
+
+      recommendEvidence: (evId, recommendation, reviewerComment, reviewer) => {
+        const { currentUser } = get();
+        const event: ActivityEvent = {
+          id: `act-${Date.now()}`, recordType: 'evidence', recordId: evId,
+          action: 'review_requested',
+          description: `Evidence ${recommendation.toLowerCase()} recommendation by ${currentUser.name}${reviewerComment ? ': ' + reviewerComment : ''}`,
+          user: currentUser.name, userRole: currentUser.role,
+          timestamp: new Date().toISOString(), newValue: recommendation,
+        };
+        set(s => {
+          const target = s.evidence.find(e => e.id === evId);
+          const updatedEvidence = s.evidence.map(e => e.id === evId
+            ? {
+                ...e,
+                reviewStatus: 'Pending Review' as EvidenceStatus,
+                reviewerComment,
+                reviewer: reviewer || currentUser.name,
+                reviewRecommendation: recommendation,
+                recommendedBy: reviewer || currentUser.name,
+                recommendationDate: new Date().toISOString(),
+              }
+            : e);
+          const updatedGaps = target?.linkedPSIGapId ? s.psiGaps.map(g => {
+            if (g.id !== target.linkedPSIGapId) return g;
+            return { ...g, reviewStatus: 'Pending Review' as PSIGap['reviewStatus'], activityHistory: [...g.activityHistory, event], lastUpdated: new Date().toISOString() };
           }) : s.psiGaps;
           return { evidence: updatedEvidence, psiGaps: updatedGaps, activityFeed: [event, ...s.activityFeed] };
         });

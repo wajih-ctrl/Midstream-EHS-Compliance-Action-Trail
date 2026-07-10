@@ -7,59 +7,82 @@ import { MOCK_USERS } from '@/lib/mock-data';
 import type { UserRole } from '@/lib/types';
 import { UserAvatar } from '@/components/shared/UserAvatar';
 import { Button } from '@/components/ui/button';
-import { Layers, ChevronRight, ShieldCheck, FileSearch, ClipboardList, Wrench, UserCog, Eye } from 'lucide-react';
+import {
+  ArrowRight,
+  Building2,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardList,
+  FileSearch,
+  Layers,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+  UserCog,
+  Wrench,
+  Eye,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const roleConfig: Record<UserRole, {
-  icon: React.ReactNode;
+  icon: LucideIcon;
   color: string;
-  borderColor: string;
+  selectedClass: string;
   description: string;
   capabilities: string[];
 }> = {
   'Compliance Manager': {
-    icon: <ShieldCheck className="h-5 w-5" />,
-    color: 'text-indigo-600 bg-indigo-50',
-    borderColor: 'border-indigo-200 hover:border-indigo-400',
-    description: 'Review PSI gaps, approve or reject closeout evidence, monitor compliance deadlines, and close verified gaps.',
-    capabilities: ['Review & approve evidence', 'Close PSI gaps', 'Monitor compliance deadlines', 'Review full action trails'],
+    icon: ShieldCheck,
+    color: 'text-indigo-700 bg-indigo-50 border-indigo-100',
+    selectedClass: 'border-indigo-500 bg-indigo-50/70 ring-indigo-500/20',
+    description: 'Makes the final compliance decision after reviewer recommendations and closes PSI gaps with verified evidence.',
+    capabilities: ['Final evidence decision', 'Approve or reject closeout', 'Close PSI gaps', 'Monitor compliance deadlines'],
   },
   'EHS Manager': {
-    icon: <ClipboardList className="h-5 w-5" />,
-    color: 'text-teal-600 bg-teal-50',
-    borderColor: 'border-teal-200 hover:border-teal-400',
-    description: 'Track safety issues, assign owners, create corrective actions, escalate high-risk gaps, and monitor overdue items.',
-    capabilities: ['Assign ownership', 'Create corrective actions', 'Escalate high-risk items', 'Monitor overdue actions'],
+    icon: ClipboardList,
+    color: 'text-teal-700 bg-teal-50 border-teal-100',
+    selectedClass: 'border-teal-500 bg-teal-50/70 ring-teal-500/20',
+    description: 'Creates corrective actions, assigns owners, sets priority and due dates, and monitors remediation progress.',
+    capabilities: ['Create corrective actions', 'Assign owners', 'Prioritize work', 'Monitor overdue actions'],
   },
   'Field Supervisor': {
-    icon: <Eye className="h-5 w-5" />,
-    color: 'text-amber-600 bg-amber-50',
-    borderColor: 'border-amber-200 hover:border-amber-400',
-    description: 'Submit field notes, add observations, flag risks, link notes to PSI gaps, and convert observations into corrective actions.',
-    capabilities: ['Submit field notes', 'Add mock photos', 'Link notes to PSI gaps', 'Convert notes to actions'],
+    icon: Eye,
+    color: 'text-amber-700 bg-amber-50 border-amber-100',
+    selectedClass: 'border-amber-500 bg-amber-50/70 ring-amber-500/20',
+    description: 'Reports field observations, risk flags, notes, and supporting mock photos from operating sites.',
+    capabilities: ['Report observations', 'Flag field risks', 'Add notes', 'Attach supporting photos'],
   },
   'Operations Manager': {
-    icon: <Wrench className="h-5 w-5" />,
-    color: 'text-blue-600 bg-blue-50',
-    borderColor: 'border-blue-200 hover:border-blue-400',
-    description: 'Own assigned corrective actions, update progress, upload evidence, and request compliance reviews.',
-    capabilities: ['Update action progress', 'Upload evidence', 'Request compliance review', 'Track due dates'],
+    icon: Wrench,
+    color: 'text-blue-700 bg-blue-50 border-blue-100',
+    selectedClass: 'border-blue-500 bg-blue-50/70 ring-blue-500/20',
+    description: 'Completes assigned corrective actions, updates progress and next steps, and uploads supporting evidence.',
+    capabilities: ['Complete assigned actions', 'Update progress', 'Upload evidence', 'Track due dates'],
   },
   'Auditor / Reviewer': {
-    icon: <FileSearch className="h-5 w-5" />,
-    color: 'text-purple-600 bg-purple-50',
-    borderColor: 'border-purple-200 hover:border-purple-400',
-    description: 'Review audit findings, view linked PSI gaps, review supporting evidence, and approve or reject submitted proof.',
-    capabilities: ['Review audit findings', 'View linked records', 'Approve or reject evidence', 'Review closeout trails'],
+    icon: FileSearch,
+    color: 'text-purple-700 bg-purple-50 border-purple-100',
+    selectedClass: 'border-purple-500 bg-purple-50/70 ring-purple-500/20',
+    description: 'Reviews submitted evidence, adds comments, and recommends approval or rejection to Compliance.',
+    capabilities: ['Review evidence', 'Add reviewer comments', 'Recommend approval', 'Recommend rejection'],
   },
   'Admin': {
-    icon: <UserCog className="h-5 w-5" />,
-    color: 'text-slate-600 bg-slate-100',
-    borderColor: 'border-slate-200 hover:border-slate-400',
-    description: 'Manage users, roles, sites, assets, taxonomies, and system settings for the prototype environment.',
-    capabilities: ['Manage users & roles', 'Manage sites & assets', 'Configure taxonomies', 'Reset mock data'],
+    icon: UserCog,
+    color: 'text-slate-700 bg-slate-100 border-slate-200',
+    selectedClass: 'border-slate-500 bg-slate-100/80 ring-slate-500/20',
+    description: 'Manages demo users, settings, sites, assets, taxonomies, and mock data only.',
+    capabilities: ['Manage demo users', 'Manage sites and assets', 'Configure settings', 'Reset mock data'],
   },
 };
+
+const workflowSteps = [
+  { role: 'Field Supervisor', label: 'Reports', icon: Upload },
+  { role: 'EHS Manager', label: 'Assigns', icon: ClipboardList },
+  { role: 'Operations Manager', label: 'Completes', icon: Wrench },
+  { role: 'Auditor / Reviewer', label: 'Reviews', icon: FileSearch },
+  { role: 'Compliance Manager', label: 'Closes', icon: ShieldCheck },
+];
 
 export default function LoginPage() {
   const router = useRouter();
@@ -67,96 +90,177 @@ export default function LoginPage() {
   const [selected, setSelected] = useState<UserRole | null>(null);
   const [entering, setEntering] = useState(false);
 
-  const handleEnter = async (role: UserRole) => {
+  const selectedUser = selected ? MOCK_USERS.find(user => user.role === selected) : null;
+
+  const handleEnter = async () => {
+    if (!selected) return;
     setEntering(true);
-    setRole(role);
-    await new Promise(r => setTimeout(r, 400));
+    setRole(selected);
+    await new Promise(r => setTimeout(r, 300));
     router.push('/dashboard');
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex flex-col items-center justify-center p-4">
-      {/* Header */}
-      <div className="text-center mb-8 max-w-xl">
-        <div className="flex items-center justify-center gap-2.5 mb-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary">
-            <Layers className="h-5 w-5 text-white" />
+    <main className="min-h-screen bg-[#f5f7f8] text-slate-950">
+      <header className="border-b border-slate-200 bg-white/90">
+        <div className="mx-auto flex w-full max-w-[1400px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-slate-950">
+              <Layers className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold leading-tight">EHS Action Trail</p>
+              <p className="text-xs text-slate-500">Midstream compliance prototype</p>
+            </div>
           </div>
-          <div className="text-left">
-            <h1 className="text-xl font-bold text-white leading-tight">EHS Action Trail</h1>
-            <p className="text-sm text-slate-400">Midstream Compliance Platform</p>
+          <div className="inline-flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
+            <Sparkles className="h-3.5 w-3.5" />
+            Demo Environment &ndash; Dummy Data Only
           </div>
         </div>
-        <p className="text-slate-300 text-sm leading-relaxed">
-          One connected compliance trail — from issue identification through verified closeout.
-        </p>
-        <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-xs font-medium">
-          <span className="h-1.5 w-1.5 rounded-full bg-amber-400 animate-pulse" />
-          Prototype Environment — All data is mocked
-        </div>
-      </div>
+      </header>
 
-      {/* Role cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 w-full max-w-4xl">
-        {MOCK_USERS.map(user => {
-          const config = roleConfig[user.role];
-          const isSelected = selected === user.role;
-          return (
-            <div
-              key={user.id}
-              role="button"
-              tabIndex={0}
-              onClick={() => setSelected(user.role)}
-              onKeyDown={(e) => e.key === 'Enter' && setSelected(user.role)}
-              className={cn(
-                'text-left bg-white rounded-xl border-2 p-5 transition-all duration-150 shadow-sm hover:shadow-md cursor-pointer',
-                config.borderColor,
-                isSelected ? 'ring-2 ring-primary ring-offset-2 shadow-md' : ''
-              )}
-            >
-              <div className="flex items-start gap-3 mb-3">
-                <div className={cn('p-2 rounded-lg shrink-0', config.color)}>
-                  {config.icon}
+      <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-start gap-6 px-4 py-5 sm:px-6 lg:grid-cols-[320px_1fr] lg:py-7">
+        <aside className="order-2 rounded-lg border border-slate-200 bg-slate-950 p-5 text-white shadow-sm lg:order-1">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <Building2 className="h-4 w-4 text-cyan-300" />
+            Demo Workflow
+          </div>
+          <p className="mt-3 text-sm leading-relaxed text-slate-300">
+            Follow the same compliance thread from field observation through action ownership, evidence review, and final PSI closeout.
+          </p>
+          <div className="mt-5 space-y-3">
+            {workflowSteps.map((step, index) => {
+              const Icon = step.icon;
+              return (
+                <div key={step.role} className="flex items-start gap-3">
+                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/10">
+                    <Icon className="h-4 w-4 text-cyan-200" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-white">{index + 1}. {step.role}</p>
+                    <p className="text-xs text-slate-400">{step.label}</p>
+                  </div>
                 </div>
-                <div className="min-w-0">
-                  <div className="font-semibold text-slate-800 text-sm leading-tight">{user.name}</div>
-                  <div className="text-xs text-slate-500 mt-0.5">{user.role}</div>
+              );
+            })}
+          </div>
+          <div className="mt-5 border-t border-white/10 pt-4 text-xs leading-relaxed text-slate-400">
+            Administrator is reserved for users, settings, sites, assets, and demo data controls.
+          </div>
+        </aside>
+
+        <section className="order-1 space-y-5 lg:order-2">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-3xl">
+              <p className="text-xs font-semibold uppercase text-slate-500">Role-based demo access</p>
+              <h1 className="mt-2 text-3xl font-bold leading-tight text-slate-950 sm:text-4xl">Choose Your Demo Role</h1>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+                Select a role before entering the platform. Each role opens a different workflow, responsibility set, and perspective on the same EHS compliance data.
+              </p>
+            </div>
+            {selected && selectedUser && (
+              <Button onClick={handleEnter} disabled={entering} className="h-10 shrink-0 gap-2 rounded-lg px-4 text-sm">
+                {entering ? 'Opening workspace...' : `Continue as ${selected}`}
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {MOCK_USERS.map(user => {
+              const config = roleConfig[user.role];
+              const Icon = config.icon;
+              const isSelected = selected === user.role;
+
+              return (
+                <article
+                  key={user.id}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelected(user.role)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault();
+                      setSelected(user.role);
+                    }
+                  }}
+                  className={cn(
+                    'relative flex min-h-[328px] flex-col rounded-lg border bg-white p-5 text-left shadow-sm transition-all duration-150 focus:outline-none focus:ring-4 focus:ring-slate-300',
+                    isSelected ? cn('ring-4', config.selectedClass) : 'border-slate-200 hover:border-slate-300 hover:shadow-md',
+                  )}
+                >
+                  {isSelected && (
+                    <div className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full bg-slate-950 text-white">
+                      <CheckCircle2 className="h-4 w-4" />
+                    </div>
+                  )}
+
+                  <div className="flex items-start gap-3 pr-8">
+                    <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border', config.color)}>
+                      <Icon className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold leading-tight text-slate-950">{user.role}</p>
+                      <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
+                        <UserAvatar name={user.name} size="xs" />
+                        <span>{user.name}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="mt-4 text-sm leading-relaxed text-slate-600">{config.description}</p>
+
+                  <ul className="mt-4 grid gap-2.5 text-xs text-slate-600">
+                    {config.capabilities.map(capability => (
+                      <li key={capability} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                        <span>{capability}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <Button
+                    type="button"
+                    variant={isSelected ? 'secondary' : 'outline'}
+                    className="mt-5 h-9 w-full gap-2 rounded-lg text-xs"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setSelected(user.role);
+                    }}
+                  >
+                    {isSelected ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Selected
+                      </>
+                    ) : (
+                      <>
+                        Select Role <ArrowRight className="h-3.5 w-3.5" />
+                      </>
+                    )}
+                  </Button>
+                </article>
+              );
+            })}
+          </div>
+
+          {selected && selectedUser && (
+            <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-3">
+                <UserAvatar name={selectedUser.name} size="md" />
+                <div>
+                  <p className="text-sm font-semibold text-slate-950">{selectedUser.name}</p>
+                  <p className="text-xs text-slate-500">Selected demo role: {selected}</p>
                 </div>
               </div>
-
-              <p className="text-xs text-slate-600 leading-relaxed mb-3">{config.description}</p>
-
-              <ul className="space-y-1 mb-4">
-                {config.capabilities.map(cap => (
-                  <li key={cap} className="flex items-center gap-1.5 text-xs text-slate-500">
-                    <span className="h-1 w-1 rounded-full bg-slate-400 shrink-0" />
-                    {cap}
-                  </li>
-                ))}
-              </ul>
-
-              {isSelected ? (
-                <Button
-                  className="w-full h-8 text-xs gap-1.5"
-                  onClick={(e) => { e.stopPropagation(); handleEnter(user.role); }}
-                  disabled={entering}
-                >
-                  {entering ? 'Entering...' : `Enter as ${user.role.split(' ')[0]}`}
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </Button>
-              ) : (
-                <div className="h-8 flex items-center text-xs text-slate-400 font-medium">
-                  Click to select
-                </div>
-              )}
+              <Button onClick={handleEnter} disabled={entering} className="h-10 gap-2 rounded-lg text-sm">
+                {entering ? 'Opening workspace...' : `Continue as ${selected}`}
+                <ChevronRight className="h-4 w-4" />
+              </Button>
             </div>
-          );
-        })}
+          )}
+        </section>
       </div>
-
-      <p className="mt-6 text-xs text-slate-500 text-center max-w-sm">
-        No authentication required. All records, users, files, exports, and notifications are simulated. No real data is stored or transmitted.
-      </p>
-    </div>
+    </main>
   );
 }

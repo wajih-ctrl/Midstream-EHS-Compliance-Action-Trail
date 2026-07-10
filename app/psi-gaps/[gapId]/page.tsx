@@ -84,9 +84,9 @@ export default function PSIGapDetailPage() {
     if (gap.closeoutStatus === 'Closed') return false;
     if (status === 'Under Review' && gap.uploadedEvidenceIds.length === 0) return false;
     if (status === 'Closed' && (gap.status !== 'Under Review' || !evidenceReady)) return false;
-    if (currentRole === 'Admin' || currentRole === 'Compliance Manager') return true;
-    if (currentRole === 'Auditor / Reviewer' && status === 'Closed') return true;
-    if (currentRole === 'Operations Manager' || currentRole === 'EHS Manager') return ['Assigned', 'In Progress', 'Evidence Pending'].includes(status);
+    if (currentRole === 'Compliance Manager') return true;
+    if (currentRole === 'EHS Manager') return ['Assigned', 'In Progress', 'Evidence Pending'].includes(status);
+    if (currentRole === 'Operations Manager') return ['In Progress', 'Evidence Pending'].includes(status);
     return false;
   };
 
@@ -522,14 +522,14 @@ export default function PSIGapDetailPage() {
                 {canTransitionTo('Closed') && gap.status === 'Under Review' && (
                   <Button size="sm" className="w-full h-8 text-xs gap-1.5 justify-start bg-emerald-600 hover:bg-emerald-700" onClick={() => {
                     closePSIGap(gap.id, `Evidence reviewed and approved. ${gap.uploadedEvidenceIds.length} supporting file(s) verified.`, currentUser.name, new Date().toISOString().slice(0, 10));
-                    toast.success('Gap closed with reviewer approval and closeout record');
+                    toast.success('Gap closed with Compliance Manager approval and closeout record');
                   }}>
                     <CheckCircle2 className="h-3.5 w-3.5" /> Approve & Close Gap
                   </Button>
                 )}
                 {(currentRole === 'Auditor / Reviewer') && gap.status === 'Under Review' && (
                   <Button variant="outline" size="sm" className="w-full h-8 text-xs gap-1.5 justify-start border-red-200 text-red-600 hover:bg-red-50" onClick={() => handleStatusChange('Evidence Pending')}>
-                    <XCircle className="h-3.5 w-3.5" /> Reject Evidence
+                    <XCircle className="h-3.5 w-3.5" /> Recommend Rejection
                   </Button>
                 )}
                 <Link href={`/closeout-trail?gap=${gap.id}`} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'w-full h-8 text-xs gap-1.5 justify-start')}>

@@ -271,6 +271,9 @@ export interface Evidence {
   uploadDate: string;
   reviewer?: string;
   reviewerComment?: string;
+  reviewRecommendation?: 'Approve' | 'Reject';
+  recommendedBy?: string;
+  recommendationDate?: string;
   reviewStatus: EvidenceStatus;
   reviewDate?: string;
   version: number;
