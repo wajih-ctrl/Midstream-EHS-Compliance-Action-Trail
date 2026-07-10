@@ -26,7 +26,7 @@ function AssetDrawer({ asset, open, onClose }: { asset: Asset | null; open: bool
   if (!asset) return null;
   return (
     <Sheet open={open} onOpenChange={onClose}>
-      <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+      <SheetContent className="w-full sm:max-w-lg max-h-[calc(100vh-3.5rem)] overflow-y-auto p-4">
         <SheetHeader className="pb-4">
           <SheetTitle className="text-base">{asset.name}</SheetTitle>
           <SheetDescription className="text-xs">{asset.code} · {asset.assetType}</SheetDescription>

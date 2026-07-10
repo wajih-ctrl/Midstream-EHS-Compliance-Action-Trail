@@ -194,7 +194,7 @@ export default function FieldNotesPage() {
 
       {/* Detail drawer */}
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+        <SheetContent className="w-full sm:max-w-lg max-h-[calc(100vh-3.5rem)] overflow-y-auto p-4">
           {selectedNote && (() => {
             const site = sites.find(s => s.id === selectedNote.siteId);
             const linkedGap = psiGaps.find(g => g.id === selectedNote.linkedPSIGapId);
