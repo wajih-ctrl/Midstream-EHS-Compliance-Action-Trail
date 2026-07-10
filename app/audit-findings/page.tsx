@@ -191,7 +191,7 @@ export default function AuditFindingsPage() {
 
       {/* Detail Drawer */}
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
-        <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
+        <SheetContent className="w-full sm:max-w-xl max-h-[calc(100vh-3.5rem)] overflow-y-auto p-4">
           {selected && (() => {
             const site = sites.find(s => s.id === selected.siteId);
             const linkedGap = psiGaps.find(g => g.id === selected.linkedPSIGapId);
