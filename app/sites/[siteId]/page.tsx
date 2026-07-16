@@ -19,11 +19,34 @@ import {
 } from 'lucide-react';
 import { format, differenceInDays } from 'date-fns';
 import { cn } from '@/lib/utils';
-import type { Asset } from '@/lib/types';
+import type { Asset, CorrectiveAction, PSIGap } from '@/lib/types';
 
-function AssetDrawer({ asset, open, onClose }: { asset: Asset | null; open: boolean; onClose: () => void }) {
+function AssetDrawer({
+  asset,
+  linkedGaps,
+  linkedActions,
+  open,
+  onClose,
+}: {
+  asset: Asset | null;
+  linkedGaps: PSIGap[];
+  linkedActions: CorrectiveAction[];
+  open: boolean;
+  onClose: () => void;
+}) {
   const router = useRouter();
   if (!asset) return null;
+
+  const openLinkedGaps = linkedGaps.filter(gap => gap.closeoutStatus === 'Open');
+  const activeLinkedActions = linkedActions.filter(action => action.status !== 'Complete');
+  const primaryGap = openLinkedGaps[0] || linkedGaps[0];
+  const primaryAction = activeLinkedActions[0] || linkedActions[0];
+
+  function goToRecord(path: string) {
+    onClose();
+    router.push(path);
+  }
+
   return (
     <Sheet open={open} onOpenChange={onClose}>
       <SheetContent className="w-full sm:max-w-lg max-h-[calc(100vh-3.5rem)] overflow-y-auto p-4">
@@ -65,12 +88,56 @@ function AssetDrawer({ asset, open, onClose }: { asset: Asset | null; open: bool
             </div>
           )}
 
-          <Button className="w-full text-xs h-8 gap-1.5" onClick={() => { onClose(); router.push('/psi-gaps'); }}>
-            <ShieldAlert className="h-3.5 w-3.5" /> View Linked PSI Gaps
+          <Button
+            className="w-full text-xs h-8 gap-1.5"
+            disabled={!primaryGap}
+            onClick={() => primaryGap && goToRecord(`/psi-gaps/${primaryGap.id}`)}
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            {primaryGap ? `View ${primaryGap.id}` : 'No Linked PSI Gaps'}
           </Button>
-          <Button variant="outline" className="w-full text-xs h-8 gap-1.5" onClick={() => { onClose(); router.push('/corrective-actions'); }}>
-            <Wrench className="h-3.5 w-3.5" /> View Linked Actions
+          {linkedGaps.length > 1 && (
+            <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Linked PSI Gaps</p>
+              {linkedGaps.map(gap => (
+                <button
+                  key={gap.id}
+                  type="button"
+                  onClick={() => goToRecord(`/psi-gaps/${gap.id}`)}
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
+                >
+                  <span className="font-mono text-primary">{gap.id}</span>
+                  <StatusBadge status={gap.status} />
+                </button>
+              ))}
+            </div>
+          )}
+
+          <Button
+            variant="outline"
+            className="w-full text-xs h-8 gap-1.5"
+            disabled={!primaryAction}
+            onClick={() => primaryAction && goToRecord(`/corrective-actions?action=${primaryAction.id}`)}
+          >
+            <Wrench className="h-3.5 w-3.5" />
+            {primaryAction ? `View ${primaryAction.id}` : 'No Linked Actions'}
           </Button>
+          {linkedActions.length > 1 && (
+            <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-2">
+              <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Linked Actions</p>
+              {linkedActions.map(action => (
+                <button
+                  key={action.id}
+                  type="button"
+                  onClick={() => goToRecord(`/corrective-actions?action=${action.id}`)}
+                  className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs hover:bg-muted"
+                >
+                  <span className="font-mono text-primary">{action.id}</span>
+                  <CAStatusBadge status={action.status} />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </SheetContent>
     </Sheet>
@@ -315,7 +382,13 @@ export default function SiteDetailPage() {
         </Tabs>
       </div>
 
-      <AssetDrawer asset={selectedAsset} open={drawerOpen} onClose={() => setDrawerOpen(false)} />
+      <AssetDrawer
+        asset={selectedAsset}
+        linkedGaps={selectedAsset ? psiGaps.filter(gap => gap.assetId === selectedAsset.id) : []}
+        linkedActions={selectedAsset ? correctiveActions.filter(action => action.linkedAssetId === selectedAsset.id) : []}
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+      />
     </AppShell>
   );
 }
