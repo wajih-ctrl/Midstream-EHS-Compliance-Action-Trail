@@ -39,8 +39,8 @@ function AssetDrawer({
 
   const openLinkedGaps = linkedGaps.filter(gap => gap.closeoutStatus === 'Open');
   const activeLinkedActions = linkedActions.filter(action => action.status !== 'Complete');
-  const primaryGap = openLinkedGaps[0] || linkedGaps[0];
-  const primaryAction = activeLinkedActions[0] || linkedActions[0];
+  const primaryGap = openLinkedGaps[0];
+  const primaryAction = activeLinkedActions[0];
 
   function goToRecord(path: string) {
     onClose();
@@ -63,8 +63,8 @@ function AssetDrawer({
               { label: 'Status', value: asset.operationalStatus },
               { label: 'Equipment System', value: asset.equipmentSystem },
               { label: 'Manufacturer', value: asset.manufacturer || '—' },
-              { label: 'Open PSI Gaps', value: <span className={asset.openGapCount > 0 ? 'text-red-600 font-bold' : ''}>{asset.openGapCount}</span> },
-              { label: 'Linked Actions', value: asset.linkedActionCount },
+              { label: 'Open PSI Gaps', value: <span className={openLinkedGaps.length > 0 ? 'text-red-600 font-bold' : ''}>{openLinkedGaps.length}</span> },
+              { label: 'Linked Actions', value: activeLinkedActions.length },
               { label: 'Last Verification', value: format(new Date(asset.lastVerificationDate), 'MMM d, yyyy') },
               { label: 'Asset Code', value: <span className="font-mono text-xs">{asset.code}</span> },
             ].map(row => (
@@ -76,11 +76,11 @@ function AssetDrawer({
           </div>
 
           {/* Compliance summary */}
-          {asset.openGapCount > 0 && (
+          {openLinkedGaps.length > 0 && (
             <div className="p-3 rounded-lg bg-red-50 border border-red-200 dark:bg-red-950 dark:border-red-800">
               <div className="flex items-center gap-2 text-red-700 dark:text-red-400 text-xs font-medium mb-1">
                 <AlertTriangle className="h-3.5 w-3.5" />
-                {asset.openGapCount} open PSI gap{asset.openGapCount !== 1 ? 's' : ''} require attention
+                {openLinkedGaps.length} open PSI gap{openLinkedGaps.length !== 1 ? 's' : ''} require attention
               </div>
               <p className="text-[11px] text-red-600 dark:text-red-400">
                 Review and resolve all linked PSI gaps before this asset can be fully cleared.
@@ -96,10 +96,10 @@ function AssetDrawer({
             <ShieldAlert className="h-3.5 w-3.5" />
             {primaryGap ? `View ${primaryGap.id}` : 'No Linked PSI Gaps'}
           </Button>
-          {linkedGaps.length > 1 && (
+          {openLinkedGaps.length > 1 && (
             <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-2">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Linked PSI Gaps</p>
-              {linkedGaps.map(gap => (
+              {openLinkedGaps.map(gap => (
                 <button
                   key={gap.id}
                   type="button"
@@ -122,10 +122,10 @@ function AssetDrawer({
             <Wrench className="h-3.5 w-3.5" />
             {primaryAction ? `View ${primaryAction.id}` : 'No Linked Actions'}
           </Button>
-          {linkedActions.length > 1 && (
+          {activeLinkedActions.length > 1 && (
             <div className="space-y-1.5 rounded-lg border border-border bg-muted/20 p-2">
               <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Linked Actions</p>
-              {linkedActions.map(action => (
+              {activeLinkedActions.map(action => (
                 <button
                   key={action.id}
                   type="button"
@@ -236,7 +236,11 @@ export default function SiteDetailPage() {
           {/* Assets tab */}
           <TabsContent value="assets" className="mt-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {site.assets.map(asset => (
+              {site.assets.map(asset => {
+                const openGapCount = siteGaps.filter(gap => gap.assetId === asset.id && gap.closeoutStatus === 'Open').length;
+                const activeActionCount = siteActions.filter(action => action.linkedAssetId === asset.id && action.status !== 'Complete').length;
+
+                return (
                 <button key={asset.id} onClick={() => { setSelectedAsset(asset); setDrawerOpen(true); }}
                   className="bg-card border border-border rounded-xl p-4 text-left hover:shadow-md hover:border-primary/30 transition-all duration-150 group">
                   <div className="flex items-start justify-between gap-2 mb-2">
@@ -251,18 +255,19 @@ export default function SiteDetailPage() {
                     <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors shrink-0 mt-1" />
                   </div>
                   <div className="flex items-center gap-3 text-xs">
-                    <span className={cn('flex items-center gap-1', asset.openGapCount > 0 ? 'text-red-600 font-medium' : 'text-muted-foreground')}>
-                      <ShieldAlert className="h-3 w-3" /> {asset.openGapCount} gaps
+                    <span className={cn('flex items-center gap-1', openGapCount > 0 ? 'text-red-600 font-medium' : 'text-muted-foreground')}>
+                      <ShieldAlert className="h-3 w-3" /> {openGapCount} gaps
                     </span>
                     <span className="flex items-center gap-1 text-muted-foreground">
-                      <Wrench className="h-3 w-3" /> {asset.linkedActionCount} actions
+                      <Wrench className="h-3 w-3" /> {activeActionCount} actions
                     </span>
                     <span className="flex items-center gap-1 text-muted-foreground ml-auto">
                       <Calendar className="h-3 w-3" /> {format(new Date(asset.lastVerificationDate), 'MMM d')}
                     </span>
                   </div>
                 </button>
-              ))}
+                );
+              })}
             </div>
           </TabsContent>
 
