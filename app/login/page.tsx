@@ -12,6 +12,7 @@ import {
   Building2,
   CheckCircle2,
   ChevronRight,
+  CircleSlash2,
   ClipboardList,
   FileSearch,
   Layers,
@@ -32,48 +33,54 @@ const roleConfig: Record<UserRole, {
   selectedClass: string;
   description: string;
   capabilities: string[];
+  restrictions?: string;
 }> = {
   'Compliance Manager': {
     icon: ShieldCheck,
     color: 'text-indigo-700 bg-indigo-50 border-indigo-100',
     selectedClass: 'border-indigo-500 bg-indigo-50/70 ring-indigo-500/20',
-    description: 'Makes the final compliance decision after reviewer recommendations and closes PSI gaps with verified evidence.',
+    description: 'Reviews auditor recommendations, makes the final evidence decision, reopens items when needed, and closes PSI gaps.',
     capabilities: ['Review auditor recommendations', 'Approve or reject evidence', 'Reopen items when needed', 'Close PSI gaps'],
   },
   'EHS Manager': {
     icon: ClipboardList,
     color: 'text-teal-700 bg-teal-50 border-teal-100',
     selectedClass: 'border-teal-500 bg-teal-50/70 ring-teal-500/20',
-    description: 'Creates corrective actions, assigns owners, sets priority and due dates, and monitors remediation progress.',
-    capabilities: ['Create corrective actions', 'Assign owners', 'Prioritize work', 'Monitor overdue actions'],
+    description: 'Reviews field observations, creates corrective actions, assigns owners, sets priorities and deadlines, and monitors progress.',
+    capabilities: ['Review observations', 'Create corrective actions', 'Assign owners, priorities, and deadlines', 'Monitor progress and overdue work'],
+    restrictions: 'Approve evidence or close PSI gaps',
   },
   'Field Supervisor': {
     icon: Eye,
     color: 'text-amber-700 bg-amber-50 border-amber-100',
     selectedClass: 'border-amber-500 bg-amber-50/70 ring-amber-500/20',
-    description: 'Reports field observations, risk flags, notes, and supporting mock photos from operating sites.',
-    capabilities: ['Report observations', 'Flag field risks', 'Add notes', 'Attach supporting photos'],
+    description: 'Reports field observations, risks, notes, and supporting photos, then views submitted items and their status.',
+    capabilities: ['Report observations and risks', 'Add notes and supporting photos', 'View submitted items', 'Track review and workflow status'],
+    restrictions: 'Assign actions, approve evidence, or close PSI gaps',
   },
   'Operations Manager': {
     icon: Wrench,
     color: 'text-blue-700 bg-blue-50 border-blue-100',
     selectedClass: 'border-blue-500 bg-blue-50/70 ring-blue-500/20',
-    description: 'Completes assigned corrective actions, updates progress and next steps, and uploads supporting evidence.',
-    capabilities: ['Complete assigned actions', 'Update progress and notes', 'Upload evidence', 'Submit work for review'],
+    description: 'Views and completes assigned actions, updates progress, adds notes, uploads evidence, and submits work for review.',
+    capabilities: ['View and complete assigned actions', 'Update progress and add notes', 'Upload supporting evidence', 'Submit work for review'],
+    restrictions: 'Assign actions, approve evidence, or close PSI gaps',
   },
   'Auditor / Reviewer': {
     icon: FileSearch,
     color: 'text-purple-700 bg-purple-50 border-purple-100',
     selectedClass: 'border-purple-500 bg-purple-50/70 ring-purple-500/20',
-    description: 'Reviews submitted evidence, adds comments, and recommends approval or rejection to Compliance.',
+    description: 'Reviews findings and evidence, adds comments, and recommends approval or rejection to the Compliance Manager.',
     capabilities: ['Review findings and evidence', 'Add reviewer comments', 'Recommend approval', 'Recommend rejection'],
+    restrictions: 'Edit corrective actions or make the final closeout decision',
   },
   'Admin': {
     icon: UserCog,
     color: 'text-slate-700 bg-slate-100 border-slate-200',
     selectedClass: 'border-slate-500 bg-slate-100/80 ring-slate-500/20',
-    description: 'Manages demo users, settings, sites, assets, taxonomies, and mock data only.',
-    capabilities: ['Manage users and roles', 'Manage sites and assets', 'Configure reference data', 'Manage settings and demo data'],
+    description: 'Manages users, roles, sites, assets, categories, statuses, evidence types, settings, and demo data.',
+    capabilities: ['Manage users and roles', 'Manage sites and assets', 'Configure categories, statuses, and evidence types', 'Manage settings and demo data'],
+    restrictions: 'Perform operational approvals or closeouts',
   },
 };
 
@@ -177,17 +184,9 @@ export default function LoginPage() {
               return (
                 <article
                   key={user.id}
-                  role="button"
-                  tabIndex={0}
                   onClick={() => setSelected(user.role)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter' || event.key === ' ') {
-                      event.preventDefault();
-                      setSelected(user.role);
-                    }
-                  }}
                   className={cn(
-                    'relative flex min-h-[328px] flex-col rounded-lg border bg-white p-5 text-left shadow-sm transition-all duration-150 focus:outline-none focus:ring-4 focus:ring-slate-300',
+                    'relative flex min-h-[390px] cursor-pointer flex-col rounded-lg border bg-white p-5 text-left shadow-sm transition-all duration-150',
                     isSelected ? cn('ring-4', config.selectedClass) : 'border-slate-200 hover:border-slate-300 hover:shadow-md',
                   )}
                 >
@@ -212,7 +211,8 @@ export default function LoginPage() {
 
                   <p className="mt-4 text-sm leading-relaxed text-slate-600">{config.description}</p>
 
-                  <ul className="mt-4 grid gap-2.5 text-xs text-slate-600">
+                  <p className="mt-4 text-[11px] font-semibold uppercase text-slate-500">What this role can do</p>
+                  <ul className="mt-2.5 grid gap-2.5 text-xs text-slate-600">
                     {config.capabilities.map(capability => (
                       <li key={capability} className="flex items-start gap-2">
                         <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
@@ -221,10 +221,17 @@ export default function LoginPage() {
                     ))}
                   </ul>
 
+                  {config.restrictions && (
+                    <div className="mt-4 flex items-start gap-2 border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-500">
+                      <CircleSlash2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                      <p><span className="font-semibold text-slate-700">Not permitted:</span> {config.restrictions}</p>
+                    </div>
+                  )}
+
                   <Button
                     type="button"
                     variant={isSelected ? 'secondary' : 'outline'}
-                    className="mt-5 h-9 w-full gap-2 rounded-lg text-xs"
+                    className="mt-auto h-9 w-full gap-2 rounded-lg text-xs"
                     onClick={(event) => {
                       event.stopPropagation();
                       setSelected(user.role);
