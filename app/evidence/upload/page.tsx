@@ -40,8 +40,11 @@ function EvidenceUploadContent() {
   const searchParams = useSearchParams();
   const { psiGaps, correctiveActions, currentUser, addEvidence } = useAppStore();
 
-  const initialGapId = searchParams.get('gap') || '';
-  const initialActionId = searchParams.get('action') || '';
+  const assignedActions = correctiveActions.filter(action => action.owner === currentUser.name && action.status !== 'Complete');
+  const requestedActionId = searchParams.get('action') || '';
+  const initialAction = assignedActions.find(action => action.id === requestedActionId);
+  const initialActionId = initialAction?.id || '';
+  const initialGapId = initialAction?.linkedPSIGapId || '';
 
   const [evidenceType, setEvidenceType] = useState<EvidenceType>('Document');
   const [linkedGapId, setLinkedGapId] = useState(initialGapId);
@@ -57,7 +60,7 @@ function EvidenceUploadContent() {
   function validate() {
     const errs: Record<string, string> = {};
     if (!selectedFile) errs.file = 'Please select a file to upload';
-    if (!linkedGapId && !linkedActionId) errs.link = 'Link this evidence to a PSI Gap or Corrective Action';
+    if (!linkedActionId || !assignedActions.some(action => action.id === linkedActionId)) errs.link = 'Select one of your assigned corrective actions';
     return errs;
   }
 
@@ -196,17 +199,17 @@ function EvidenceUploadContent() {
                   <select value={linkedGapId} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { setLinkedGapId(e.target.value); setErrors(prev => { const n = {...prev}; delete n.link; return n; }); }}
                     className="w-full h-9 text-xs px-2.5 rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring">
                     <option value="">Select PSI Gap</option>
-                    {psiGaps.filter(g => g.closeoutStatus === 'Open').map(g => (
+                    {psiGaps.filter(g => g.closeoutStatus === 'Open' && assignedActions.some(action => action.linkedPSIGapId === g.id)).map(g => (
                       <option key={g.id} value={g.id}>{g.id} — {g.title.slice(0, 40)}</option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground mb-1 block">Corrective Action</Label>
-                  <select value={linkedActionId} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { setLinkedActionId(e.target.value); setErrors(prev => { const n = {...prev}; delete n.link; return n; }); }}
+                  <select value={linkedActionId} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { const action=assignedActions.find(item=>item.id===e.target.value); setLinkedActionId(e.target.value); setLinkedGapId(action?.linkedPSIGapId || ''); setErrors(prev => { const n = {...prev}; delete n.link; return n; }); }}
                     className="w-full h-9 text-xs px-2.5 rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring">
                     <option value="">Select Action</option>
-                    {correctiveActions.filter(a => a.status !== 'Complete').map(a => (
+                    {assignedActions.map(a => (
                       <option key={a.id} value={a.id}>{a.id} — {a.title.slice(0, 40)}</option>
                     ))}
                   </select>

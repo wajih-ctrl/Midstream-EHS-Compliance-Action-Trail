@@ -14,17 +14,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import {
   ClipboardList, Search, Plus, X, ArrowRight, Link2,
-  AlertTriangle, MapPin, Building2, Calendar, Check, Wrench,
+  AlertTriangle, MapPin, Building2, Calendar, Check, Wrench, Camera,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, formatDistanceToNow } from 'date-fns';
 import type { RiskLevel, FieldNote } from '@/lib/types';
+import { hasCapability } from '@/lib/permissions';
 
 const RISK_FLAGS: RiskLevel[] = ['critical', 'high', 'medium', 'low'];
 
 export default function FieldNotesPage() {
   const router = useRouter();
-  const { fieldNotes, sites, psiGaps, currentUser, addFieldNote } = useAppStore();
+  const { fieldNotes, sites, psiGaps, currentUser, currentRole, addFieldNote } = useAppStore();
+  const canReport = hasCapability(currentRole, 'reportObservation');
+  const canAssign = hasCapability(currentRole, 'assignWork');
 
   const [search, setSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<RiskLevel | ''>('');
@@ -35,23 +38,34 @@ export default function FieldNotesPage() {
   const [showNewForm, setShowNewForm] = useState(false);
 
   useEffect(() => {
-    if (window.location.hash === '#new') setShowNewForm(true);
-  }, []);
+    if (window.location.hash === '#new' && canReport) setShowNewForm(true);
+    const itemId = new URLSearchParams(window.location.search).get('item');
+    const item = fieldNotes.find(note => note.id === itemId);
+    if (item) {
+      setSelectedNote(item);
+      setDrawerOpen(true);
+    }
+  }, [canReport, fieldNotes]);
 
   // New note form
   const [form, setForm] = useState({
-    siteId: '', assetId: '', observation: '', fullDetails: '', riskFlag: '' as RiskLevel | '', linkedPSIGapId: '',
+    siteId: '', assetId: '', observation: '', fullDetails: '', riskFlag: '' as RiskLevel | '', linkedPSIGapId: '', mockPhotoUrl: '',
   });
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [submitted, setSubmitted] = useState(false);
 
   const filtered = fieldNotes.filter(n => {
+    const matchRole = currentRole === 'Field Supervisor'
+      ? n.submittedBy === currentUser.name
+      : currentRole === 'EHS Manager'
+        ? currentUser.assignedSites.includes(n.siteId)
+        : true;
     const matchSearch = !search || [n.observation, n.id, n.submittedBy]
       .some(v => v.toLowerCase().includes(search.toLowerCase()));
     const matchRisk = !riskFilter || n.riskFlag === riskFilter;
     const matchSite = !siteFilter || n.siteId === siteFilter;
     const matchConv = !conversionFilter || n.conversionStatus === conversionFilter;
-    return matchSearch && matchRisk && matchSite && matchConv;
+    return matchRole && matchSearch && matchRisk && matchSite && matchConv;
   });
 
   const selectedSite = sites.find(s => s.id === form.siteId);
@@ -83,12 +97,13 @@ export default function FieldNotesPage() {
       timestamp: new Date().toISOString(),
       conversionStatus: 'None',
       linkedPSIGapId: form.linkedPSIGapId || undefined,
+      mockPhotoUrl: form.mockPhotoUrl || undefined,
     });
     setSubmitted(true);
     setTimeout(() => {
       setSubmitted(false);
       setShowNewForm(false);
-      setForm({ siteId: '', assetId: '', observation: '', fullDetails: '', riskFlag: '', linkedPSIGapId: '' });
+      setForm({ siteId: '', assetId: '', observation: '', fullDetails: '', riskFlag: '', linkedPSIGapId: '', mockPhotoUrl: '' });
     }, 1500);
   }
 
@@ -103,9 +118,11 @@ export default function FieldNotesPage() {
               Capture field observations, tag risk levels, and promote findings to PSI gaps or corrective actions.
             </p>
           </div>
-          <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => setShowNewForm(true)}>
-            <Plus className="h-3.5 w-3.5" /> Add Field Note
-          </Button>
+          {canReport && (
+            <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => setShowNewForm(true)}>
+              <Plus className="h-3.5 w-3.5" /> Report Observation
+            </Button>
+          )}
         </div>
 
         {/* Filters */}
@@ -117,7 +134,7 @@ export default function FieldNotesPage() {
           {[
             { value: riskFilter, onChange: (v: string) => setRiskFilter(v as RiskLevel | ''), placeholder: 'All Risk Flags', options: RISK_FLAGS.map(r => ({ value: r, label: r })) },
             { value: siteFilter, onChange: (v: string) => setSiteFilter(v), placeholder: 'All Sites', options: sites.map(s => ({ value: s.id, label: s.siteCode })) },
-            { value: conversionFilter, onChange: (v: string) => setConversionFilter(v), placeholder: 'Any Status', options: ['None', 'Promoted', 'Linked', 'Dismissed'].map(v => ({ value: v, label: v })) },
+            { value: conversionFilter, onChange: (v: string) => setConversionFilter(v), placeholder: 'Any Status', options: ['None', 'Linked', 'Converted to Gap', 'Converted to Action'].map(v => ({ value: v, label: v })) },
           ].map((f, i) => (
             <select key={i} value={f.value} onChange={(e: React.ChangeEvent<HTMLSelectElement>) => f.onChange(e.target.value)}
               className="h-8 text-xs px-2.5 rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring">
@@ -184,10 +201,10 @@ export default function FieldNotesPage() {
           <div className="text-center py-16 bg-card border border-border rounded-xl">
             <ClipboardList className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
             <p className="font-medium mb-1">No field notes found</p>
-            <p className="text-sm text-muted-foreground mb-4">Adjust filters or add a new field note.</p>
-            <Button size="sm" onClick={() => setShowNewForm(true)} className="gap-1.5">
-              <Plus className="h-3.5 w-3.5" /> Add Field Note
-            </Button>
+            <p className="text-sm text-muted-foreground mb-4">No observations match the current view.</p>
+            {canReport && <Button size="sm" onClick={() => setShowNewForm(true)} className="gap-1.5">
+              <Plus className="h-3.5 w-3.5" /> Report Observation
+            </Button>}
           </div>
         )}
       </div>
@@ -220,6 +237,7 @@ export default function FieldNotesPage() {
                       <p className="text-sm leading-relaxed">{selectedNote.fullDetails}</p>
                     </div>
                   )}
+                  {selectedNote.mockPhotoUrl && <div className="flex items-center gap-3 rounded-lg border bg-muted/30 p-3"><div className="flex h-10 w-10 items-center justify-center rounded-md bg-primary/10 text-primary"><Camera className="h-5 w-5" /></div><div><p className="text-xs font-medium">Supporting field photo</p><p className="text-[11px] text-muted-foreground">{selectedNote.mockPhotoUrl}</p></div></div>}
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     {[
                       { label: 'Site', value: site?.name },
@@ -240,7 +258,7 @@ export default function FieldNotesPage() {
                     </div>
                   )}
                   <div className="flex gap-2 flex-wrap pt-2">
-                    {!linkedGap && (
+                    {canAssign && !linkedGap && (
                       <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 flex-1" onClick={() => { setDrawerOpen(false); router.push(`/psi-gaps/new?note=${selectedNote.id}&title=${encodeURIComponent(selectedNote.observation)}&site=${selectedNote.siteId}`); }}>
                         <ArrowRight className="h-3.5 w-3.5" /> Promote to PSI Gap
                       </Button>
@@ -250,9 +268,9 @@ export default function FieldNotesPage() {
                         <Link2 className="h-3.5 w-3.5" /> View Linked Gap
                       </Button>
                     )}
-                    <Button size="sm" className="h-8 text-xs gap-1.5 flex-1" onClick={() => { setDrawerOpen(false); router.push(`/corrective-actions/new?note=${selectedNote.id}&title=${encodeURIComponent(selectedNote.observation)}&site=${selectedNote.siteId}`); }}>
+                    {canAssign && <Button size="sm" className="h-8 text-xs gap-1.5 flex-1" onClick={() => { setDrawerOpen(false); router.push(`/corrective-actions/new?note=${selectedNote.id}&title=${encodeURIComponent(selectedNote.observation)}&site=${selectedNote.siteId}`); }}>
                       <Wrench className="h-3.5 w-3.5" /> Convert to Corrective Action
-                    </Button>
+                    </Button>}
                   </div>
                 </div>
               </>
@@ -262,7 +280,7 @@ export default function FieldNotesPage() {
       </Sheet>
 
       {/* New note dialog */}
-      <Dialog open={showNewForm} onOpenChange={setShowNewForm}>
+      <Dialog open={canReport && showNewForm} onOpenChange={setShowNewForm}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
             <DialogTitle className="text-base">Add Field Note</DialogTitle>
@@ -283,7 +301,7 @@ export default function FieldNotesPage() {
                   <select value={form.siteId} onChange={e => updateForm('siteId', e.target.value)}
                     className={cn('w-full h-8 text-xs px-2 rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring', formErrors.siteId && 'border-red-400')}>
                     <option value="">Select site…</option>
-                    {sites.map(s => <option key={s.id} value={s.id}>{s.siteCode}</option>)}
+                    {sites.filter(s => currentUser.assignedSites.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.siteCode}</option>)}
                   </select>
                 </div>
                 <div className="space-y-1">
@@ -302,6 +320,13 @@ export default function FieldNotesPage() {
               <div className="space-y-1">
                 <Label className="text-xs">Full Details</Label>
                 <Textarea placeholder="Provide more context, location details, and recommended actions…" value={form.fullDetails} onChange={e => updateForm('fullDetails', e.target.value)} className="min-h-[80px] text-sm resize-none" />
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Supporting Photo</Label>
+                <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={() => updateForm('mockPhotoUrl', form.mockPhotoUrl ? '' : 'Field_Observation_Photo.jpg')}>
+                  <Camera className="h-3.5 w-3.5" /> {form.mockPhotoUrl ? 'Remove Mock Photo' : 'Attach Mock Photo'}
+                </Button>
+                {form.mockPhotoUrl && <p className="text-[11px] text-muted-foreground">{form.mockPhotoUrl}</p>}
               </div>
               <div className="flex justify-end gap-2 pt-1">
                 <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setShowNewForm(false)}>Cancel</Button>

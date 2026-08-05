@@ -51,6 +51,8 @@ const SETTING_SECTIONS = [
   },
 ];
 
+type TaxonomyKey = 'categories' | 'statuses' | 'risks' | 'evidence';
+
 export default function AdminSettingsPage() {
   const router = useRouter();
   const { resetMockData } = useAppStore();
@@ -58,6 +60,7 @@ export default function AdminSettingsPage() {
   const [resetting, setResetting] = useState(false);
   const [resetDone, setResetDone] = useState(false);
   const [taxonomyDraft, setTaxonomyDraft] = useState('');
+  const [taxonomyKey, setTaxonomyKey] = useState<TaxonomyKey>('categories');
   const [taxonomies, setTaxonomies] = useState({
     categories: ['Process Safety Information','Mechanical Integrity','Operating Procedures','Management of Change'],
     statuses: ['Open','Assigned','In Progress','Evidence Pending','Under Review','Closed'],
@@ -130,7 +133,14 @@ export default function AdminSettingsPage() {
 
         <Card id="taxonomies">
           <CardHeader><CardTitle className="text-sm font-semibold flex items-center gap-2"><Tags className="h-4 w-4"/>Reference Data & Taxonomies</CardTitle><CardDescription className="text-xs">Manage requirement categories, statuses, risk levels, and evidence types for the mocked workflow.</CardDescription></CardHeader>
-          <CardContent className="space-y-4">{Object.entries(taxonomies).map(([key,values])=><div key={key}><Label className="text-xs capitalize">{key}</Label><div className="flex flex-wrap gap-1.5 mt-2">{values.map(value=><span key={value} className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs">{value}<button aria-label={`Remove ${value}`} onClick={()=>setTaxonomies(prev=>({...prev,[key]:prev[key as keyof typeof prev].filter(item=>item!==value)}))}><X className="h-3 w-3"/></button></span>)}</div></div>)}<div className="flex gap-2 border-t pt-3"><Input placeholder="Add requirement category" value={taxonomyDraft} onChange={e=>setTaxonomyDraft(e.target.value)}/><Button variant="outline" disabled={!taxonomyDraft.trim()} onClick={()=>{setTaxonomies(prev=>({...prev,categories:[...prev.categories,taxonomyDraft.trim()]}));setTaxonomyDraft('')}}><Plus className="h-4 w-4 mr-1"/>Add Category</Button></div></CardContent>
+          <CardContent className="space-y-4">
+            {(Object.entries(taxonomies) as Array<[TaxonomyKey, string[]]>).map(([key, values]) => <div key={key}><Label className="text-xs capitalize">{key === 'evidence' ? 'Evidence types' : key}</Label><div className="mt-2 flex flex-wrap gap-1.5">{values.map(value => <span key={value} className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-1 text-xs">{value}<button aria-label={`Remove ${value}`} onClick={() => setTaxonomies(previous => ({ ...previous, [key]: previous[key].filter(item => item !== value) }))}><X className="h-3 w-3" /></button></span>)}</div></div>)}
+            <div className="grid gap-2 border-t pt-3 sm:grid-cols-[150px_1fr_auto]">
+              <select aria-label="Reference data type" value={taxonomyKey} onChange={event => setTaxonomyKey(event.target.value as TaxonomyKey)} className="h-9 rounded-md border bg-background px-3 text-sm"><option value="categories">Category</option><option value="statuses">Status</option><option value="risks">Risk level</option><option value="evidence">Evidence type</option></select>
+              <Input placeholder={`Add ${taxonomyKey === 'evidence' ? 'evidence type' : taxonomyKey.slice(0, -1)}`} value={taxonomyDraft} onChange={event => setTaxonomyDraft(event.target.value)} />
+              <Button variant="outline" disabled={!taxonomyDraft.trim()} onClick={() => { setTaxonomies(previous => ({ ...previous, [taxonomyKey]: [...previous[taxonomyKey], taxonomyDraft.trim()] })); setTaxonomyDraft(''); }}><Plus className="mr-1 h-4 w-4" />Add</Button>
+            </div>
+          </CardContent>
         </Card>
 
         {/* Save row */}

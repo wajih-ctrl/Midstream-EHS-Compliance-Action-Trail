@@ -20,6 +20,8 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Toaster } from '@/components/ui/sonner';
 import { toast } from 'sonner';
+import { canAccessRoute, hasCapability, roleDisplayName, ROLE_WORKSPACES } from '@/lib/permissions';
+import { isCorrectiveActionOverdue } from '@/lib/workflow';
 
 interface NavItem {
   label: string;
@@ -44,7 +46,11 @@ const navItems: NavItem[] = [
 ];
 
 const adminNavItems: NavItem[] = [
-  { label: 'Admin', href: '/admin', icon: <Gauge className="h-4 w-4" />, adminOnly: true },
+  { label: 'Administration', href: '/admin', icon: <Gauge className="h-4 w-4" />, exact: true, adminOnly: true },
+  { label: 'Users & Roles', href: '/admin/users', icon: <User className="h-4 w-4" />, adminOnly: true },
+  { label: 'Sites & Assets', href: '/admin/sites', icon: <MapPin className="h-4 w-4" />, adminOnly: true },
+  { label: 'Settings & Data', href: '/admin/settings', icon: <Settings className="h-4 w-4" />, adminOnly: true },
+  { label: 'Activity Log', href: '/admin/activity', icon: <ClipboardList className="h-4 w-4" />, adminOnly: true },
 ];
 
 interface AppShellProps {
@@ -107,11 +113,26 @@ function NavLink({ item, collapsed, active, onNavigate }: {
 export function AppShell({ children, breadcrumbs }: AppShellProps) {
   const router = useRouter();
   const pathname = usePathname();
-  const { currentUser, currentRole, sidebarCollapsed, setSidebarCollapsed, darkMode, psiGaps, correctiveActions, evidence } = useAppStore();
+  const { currentUser, currentRole, hasHydrated, sidebarCollapsed, setSidebarCollapsed, darkMode, psiGaps, correctiveActions, evidence } = useAppStore();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const overdueAlertCount = correctiveActions.filter(a => a.status === 'Overdue').length;
-  const pendingEvidenceCount = evidence.filter(e => e.reviewStatus === 'Pending Review').length;
+  const roleWorkspace = ROLE_WORKSPACES[currentRole];
+  const canUseRoute = !hasHydrated || canAccessRoute(currentRole, pathname);
+  const visibleActions = correctiveActions.filter(action =>
+    currentRole === 'Operations Manager'
+      ? action.owner === currentUser.name
+      : currentRole === 'EHS Manager'
+        ? currentUser.assignedSites.includes(action.linkedSiteId)
+        : true,
+  );
+  const overdueAlertCount = ['EHS Manager', 'Operations Manager'].includes(currentRole)
+    ? visibleActions.filter(isCorrectiveActionOverdue).length
+    : 0;
+  const pendingEvidenceCount = currentRole === 'Auditor / Reviewer'
+    ? evidence.filter(e => e.reviewStatus === 'Pending Review' && !e.reviewRecommendation).length
+    : currentRole === 'Compliance Manager'
+      ? evidence.filter(e => e.reviewStatus === 'Pending Review' && Boolean(e.reviewRecommendation)).length
+      : 0;
   const notificationCount = overdueAlertCount + pendingEvidenceCount;
 
   useEffect(() => {
@@ -122,18 +143,45 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
     }
   }, [darkMode]);
 
+  useEffect(() => {
+    if (hasHydrated && !canUseRoute) {
+      toast.error(`${roleDisplayName(currentRole)} does not have access to that action.`);
+      router.replace('/dashboard');
+    }
+  }, [canUseRoute, currentRole, hasHydrated, router]);
+
   const isActive = (item: NavItem) => {
     if (item.exact) return pathname === item.href;
     return pathname === item.href || pathname.startsWith(item.href + '/');
   };
 
-  const isAdmin = currentRole === 'Admin';
+  const visibleOpenGapCount = psiGaps.filter(gap => gap.closeoutStatus === 'Open' && (
+    currentRole === 'EHS Manager' ? currentUser.assignedSites.includes(gap.siteId) : true
+  )).length;
   const liveNavItems = navItems.map(item => item.href === '/psi-gaps'
-    ? { ...item, badge: psiGaps.filter(g => g.closeoutStatus === 'Open').length }
+    ? { ...item, badge: visibleOpenGapCount }
     : item.href === '/corrective-actions'
-      ? { ...item, badge: correctiveActions.filter(a => a.status === 'Overdue').length }
+      ? { ...item, badge: visibleActions.filter(isCorrectiveActionOverdue).length }
       : item);
-  const allNavItems = isAdmin ? [...liveNavItems, ...adminNavItems] : liveNavItems;
+  const allNavItems = [...liveNavItems, ...adminNavItems]
+    .filter(item => roleWorkspace.navigation.includes(item.href));
+
+  const createItems = [
+    hasCapability(currentRole, 'createPSIGap') && {
+      label: 'New PSI Gap', href: '/psi-gaps/new', icon: <ShieldAlert className="h-3.5 w-3.5 text-muted-foreground" />,
+    },
+    hasCapability(currentRole, 'reportObservation') && {
+      label: 'New Field Observation', href: '/field-notes#new', icon: <FileText className="h-3.5 w-3.5 text-muted-foreground" />,
+    },
+    hasCapability(currentRole, 'createCorrectiveAction') && {
+      label: 'New Corrective Action', href: '/corrective-actions/new', icon: <Wrench className="h-3.5 w-3.5 text-muted-foreground" />,
+    },
+    hasCapability(currentRole, 'uploadEvidence') && {
+      label: 'Upload Evidence', href: '/evidence/upload', icon: <Upload className="h-3.5 w-3.5 text-muted-foreground" />,
+    },
+  ].filter(Boolean) as Array<{ label: string; href: string; icon: React.ReactNode }>;
+
+  if (!hasHydrated || !canUseRoute) return null;
 
   return (
     <TooltipProvider delay={400}>
@@ -240,19 +288,21 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
             {/* Right side */}
             <div className="flex items-center gap-1.5 ml-auto shrink-0">
               {/* Search */}
-              <Tooltip>
-                <TooltipTrigger
-                  render={
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => router.push('/search')}>
-                      <Search className="h-4 w-4" />
-                    </Button>
-                  }
-                />
-                <TooltipContent className="text-xs">Global Search</TooltipContent>
-              </Tooltip>
+              {roleWorkspace.navigation.includes('/search') && (
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => router.push('/search')}>
+                        <Search className="h-4 w-4" />
+                      </Button>
+                    }
+                  />
+                  <TooltipContent className="text-xs">Global Search</TooltipContent>
+                </Tooltip>
+              )}
 
               {/* Create */}
-              <DropdownMenu>
+              {createItems.length > 0 && <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
                     <Button size="sm" className="h-8 gap-1.5 text-xs px-2.5">
@@ -264,24 +314,16 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
                 />
                 <DropdownMenuContent align="end" className="w-48">
                   <DropdownMenuLabel className="text-xs text-muted-foreground">Create new</DropdownMenuLabel>
-                  <DropdownMenuItem onClick={() => router.push('/psi-gaps/new')} className="gap-2 text-sm">
-                    <ShieldAlert className="h-3.5 w-3.5 text-muted-foreground" /> New PSI Gap
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push('/field-notes#new')} className="gap-2 text-sm">
-                    <FileText className="h-3.5 w-3.5 text-muted-foreground" /> New Field Note
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push('/corrective-actions/new')} className="gap-2 text-sm">
-                    <Wrench className="h-3.5 w-3.5 text-muted-foreground" /> New Corrective Action
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => router.push('/evidence/upload')} className="gap-2 text-sm">
-                    <Upload className="h-3.5 w-3.5 text-muted-foreground" /> Upload Evidence
-                  </DropdownMenuItem>
+                  {createItems.map(item => (
+                    <DropdownMenuItem key={item.href} onClick={() => router.push(item.href)} className="gap-2 text-sm">
+                      {item.icon} {item.label}
+                    </DropdownMenuItem>
+                  ))}
                 </DropdownMenuContent>
-              </DropdownMenu>
+              </DropdownMenu>}
 
               {/* Notifications */}
-              <DropdownMenu>
+              {notificationCount > 0 && <DropdownMenu>
                 <DropdownMenuTrigger
                   render={
                     <Button variant="ghost" size="icon" className="h-8 w-8 relative">
@@ -297,30 +339,24 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
                     Alerts ({notificationCount} unread)
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  {notificationCount === 0 ? (
-                    <DropdownMenuItem className="text-sm text-muted-foreground" disabled>
-                      No alerts at this time
-                    </DropdownMenuItem>
-                  ) : (
-                    <>
-                      <DropdownMenuItem
+                  <>
+                      {overdueAlertCount > 0 && <DropdownMenuItem
                         className="justify-between gap-2 text-sm"
                         onClick={() => router.push('/corrective-actions?status=Overdue')}
                       >
                         <span className="flex-1 text-left">Overdue actions</span>
                         <span className="text-xs text-muted-foreground">{overdueAlertCount}</span>
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
+                      </DropdownMenuItem>}
+                      {pendingEvidenceCount > 0 && <DropdownMenuItem
                         className="justify-between gap-2 text-sm"
                         onClick={() => router.push('/evidence?status=Pending Review')}
                       >
                         <span className="flex-1 text-left">Evidence reviews pending</span>
                         <span className="text-xs text-muted-foreground">{pendingEvidenceCount}</span>
-                      </DropdownMenuItem>
-                    </>
-                  )}
+                      </DropdownMenuItem>}
+                  </>
                 </DropdownMenuContent>
-              </DropdownMenu>
+              </DropdownMenu>}
 
               {/* User menu */}
               <DropdownMenu>
@@ -330,7 +366,7 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
                       <UserAvatar name={currentUser.name} color={currentUser.avatarColor} size="sm" />
                       <div className="hidden md:block text-left">
                         <div className="text-xs font-medium leading-tight">{currentUser.name}</div>
-                        <div className="text-[10px] text-muted-foreground leading-tight">{currentRole}</div>
+                        <div className="text-[10px] text-muted-foreground leading-tight">{roleDisplayName(currentRole)}</div>
                       </div>
                       <ChevronDown className="h-3 w-3 text-muted-foreground hidden md:block" />
                     </button>
@@ -342,7 +378,7 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
                     <div className="text-[11px] text-muted-foreground font-normal">{currentUser.email}</div>
                     <div className="mt-1">
                       <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-primary/10 text-primary border border-primary/20">
-                        Viewing as {currentRole}
+                        Viewing as {roleDisplayName(currentRole)}
                       </span>
                     </div>
                   </DropdownMenuLabel>
@@ -350,9 +386,11 @@ export function AppShell({ children, breadcrumbs }: AppShellProps) {
                   <DropdownMenuItem onClick={() => toast.info(`${currentUser.name} · ${currentRole} · ${currentUser.email}`)} className="gap-2 text-sm">
                     <User className="h-3.5 w-3.5 text-muted-foreground" /> View Profile
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => router.push('/admin/settings')} className="gap-2 text-sm">
-                    <Settings className="h-3.5 w-3.5 text-muted-foreground" /> Settings
-                  </DropdownMenuItem>
+                  {hasCapability(currentRole, 'manageAdministration') && (
+                    <DropdownMenuItem onClick={() => router.push('/admin/settings')} className="gap-2 text-sm">
+                      <Settings className="h-3.5 w-3.5 text-muted-foreground" /> Settings
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem onClick={() => router.push('/login')} className="gap-2 text-sm">
                     <RefreshCw className="h-3.5 w-3.5 text-muted-foreground" /> Switch Role

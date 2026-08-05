@@ -36,7 +36,7 @@ const ROLE_COLORS: Record<UserRole, string> = {
 };
 
 export default function AdminUsersPage() {
-  const { sites, users, addUser } = useAppStore();
+  const { sites, users, addUser, updateUser } = useAppStore();
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<UserRole | ''>('');
   const [addOpen, setAddOpen] = useState(false);
@@ -108,10 +108,9 @@ export default function AdminUsersPage() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span className={cn('inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium', ROLE_COLORS[u.role])}>
-                          {ROLE_ICONS[u.role]}
-                          {u.role}
-                        </span>
+                        <select aria-label={`Role for ${u.name}`} value={u.role} onChange={event => updateUser(u.id, { role: event.target.value as UserRole })} className={cn('h-7 rounded-md border border-transparent px-2 text-[11px] font-medium', ROLE_COLORS[u.role])}>
+                          {(['Compliance Manager', 'EHS Manager', 'Field Supervisor', 'Operations Manager', 'Auditor / Reviewer', 'Admin'] as UserRole[]).map(role => <option key={role} value={role}>{role === 'Admin' ? 'Administrator' : role}</option>)}
+                        </select>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-1">
@@ -132,13 +131,13 @@ export default function AdminUsersPage() {
                         {format(new Date(u.lastActive), 'MMM d, yyyy')}
                       </td>
                       <td className="px-4 py-3">
-                        <span className={cn('inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded border',
+                        <button onClick={() => updateUser(u.id, { status: u.status === 'Active' ? 'Inactive' : 'Active' })} className={cn('inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded border',
                           u.status === 'Active'
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300'
                             : 'bg-slate-100 text-slate-600 border-slate-200')}>
                           {u.status === 'Active' ? <CheckCircle2 className="h-2.5 w-2.5" /> : <AlertTriangle className="h-2.5 w-2.5" />}
                           {u.status}
-                        </span>
+                        </button>
                       </td>
                     </tr>
                   );

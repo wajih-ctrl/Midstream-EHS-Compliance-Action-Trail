@@ -20,6 +20,7 @@ import {
 import { format, differenceInDays } from 'date-fns';
 import { cn } from '@/lib/utils';
 import type { Asset, CorrectiveAction, PSIGap } from '@/lib/types';
+import { hasCapability } from '@/lib/permissions';
 
 function AssetDrawer({
   asset,
@@ -147,10 +148,11 @@ function AssetDrawer({
 export default function SiteDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { sites, psiGaps, correctiveActions, auditFindings, evidence, activityFeed } = useAppStore();
+  const { sites, psiGaps, correctiveActions, auditFindings, evidence, activityFeed, currentRole, currentUser } = useAppStore();
+  const canCreateGap = hasCapability(currentRole, 'createPSIGap');
 
   const siteId = params.siteId as string;
-  const site = sites.find(s => s.id === siteId);
+  const site = sites.find(s => s.id === siteId && (currentRole === 'Admin' || currentUser.assignedSites.includes(s.id)));
 
   const [selectedAsset, setSelectedAsset] = useState<Asset | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -195,9 +197,9 @@ export default function SiteDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push(`/psi-gaps/new?site=${siteId}`)}>
+            {canCreateGap && <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push(`/psi-gaps/new?site=${siteId}`)}>
               <ShieldAlert className="h-3.5 w-3.5" /> Add PSI Gap
-            </Button>
+            </Button>}
             <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push(`/psi-gaps?site=${siteId}`)}>
               View All Gaps
             </Button>

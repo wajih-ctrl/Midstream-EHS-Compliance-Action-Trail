@@ -199,7 +199,7 @@ export default function NewPSIGapPage() {
                 <select id="site" value={form.siteId} onChange={e => { update('siteId', e.target.value); update('assetId', ''); }}
                   className={cn('w-full h-9 text-sm px-2.5 rounded-md border border-input bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-ring', errors.siteId && 'border-red-400')}>
                   <option value="">Select site…</option>
-                  {sites.map(s => <option key={s.id} value={s.id}>{s.name} ({s.siteCode})</option>)}
+                  {sites.filter(s => currentUser.assignedSites.includes(s.id)).map(s => <option key={s.id} value={s.id}>{s.name} ({s.siteCode})</option>)}
                 </select>
                 {errors.siteId && <p className="text-[11px] text-red-500">{errors.siteId}</p>}
               </div>

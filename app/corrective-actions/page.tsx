@@ -21,11 +21,24 @@ import { cn } from '@/lib/utils';
 import { downloadCsv } from '@/lib/export';
 import { format, differenceInDays } from 'date-fns';
 import type { CorrectiveAction, CorrectiveActionStatus, Priority } from '@/lib/types';
+import { hasCapability } from '@/lib/permissions';
+import { isCorrectiveActionOverdue } from '@/lib/workflow';
 
 function CorrectiveActionsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { correctiveActions, sites, psiGaps, updateCAStatus, updateCANextStep } = useAppStore();
+  const { correctiveActions, fieldNotes, sites, users, psiGaps, currentUser, currentRole, updateCAStatus, updateCANextStep, updateCAAssignment } = useAppStore();
+  const canCreate = hasCapability(currentRole, 'createCorrectiveAction');
+  const canAssign = hasCapability(currentRole, 'assignWork');
+  const canUpdateAssigned = hasCapability(currentRole, 'updateAssignedAction');
+  const canUpload = hasCapability(currentRole, 'uploadEvidence');
+  const visibleActions = useMemo(() => currentRole === 'Operations Manager'
+    ? correctiveActions.filter(action => action.owner === currentUser.name)
+    : currentRole === 'EHS Manager'
+      ? correctiveActions.filter(action => currentUser.assignedSites.includes(action.linkedSiteId))
+    : currentRole === 'Field Supervisor'
+      ? correctiveActions.filter(action => fieldNotes.some(note => note.submittedBy === currentUser.name && note.linkedCorrectiveActionId === action.id))
+      : correctiveActions, [correctiveActions, currentRole, currentUser.name, fieldNotes]);
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<CorrectiveActionStatus | ''>((searchParams.get('status') as CorrectiveActionStatus) || '');
@@ -37,30 +50,30 @@ function CorrectiveActionsContent() {
 
   useEffect(() => {
     const actionId = searchParams.get('action');
-    const action = correctiveActions.find(item => item.id === actionId);
+    const action = visibleActions.find(item => item.id === actionId);
     if (action) { setSelected(action); setDrawerOpen(true); }
-  }, [searchParams, correctiveActions]);
+  }, [searchParams, visibleActions]);
 
   const STATUSES: CorrectiveActionStatus[] = ['Not Started', 'Assigned', 'In Progress', 'Blocked', 'Evidence Required', 'Submitted for Review', 'Complete', 'Overdue'];
   const PRIORITIES: Priority[] = ['Critical', 'High', 'Medium', 'Low'];
 
-  const filtered = useMemo(() => correctiveActions.filter(a => {
+  const filtered = useMemo(() => visibleActions.filter(a => {
     const matchSearch = !search || [a.id, a.title, a.owner, a.description].some(v => v.toLowerCase().includes(search.toLowerCase()));
-    const matchStatus = !statusFilter || a.status === statusFilter;
+    const matchStatus = !statusFilter || (statusFilter === 'Overdue' ? isCorrectiveActionOverdue(a) : a.status === statusFilter);
     const matchPriority = !priorityFilter || a.priority === priorityFilter;
     const matchSite = !siteFilter || a.linkedSiteId === siteFilter;
     const days = differenceInDays(new Date(a.dueDate), new Date());
     const matchDue = dueFilter !== 'week' || (a.status !== 'Complete' && days >= 0 && days <= 7);
     return matchSearch && matchStatus && matchPriority && matchSite && matchDue;
-  }), [correctiveActions, search, statusFilter, priorityFilter, siteFilter, dueFilter]);
+  }), [visibleActions, search, statusFilter, priorityFilter, siteFilter, dueFilter]);
 
   const stats = useMemo(() => ({
-    total: correctiveActions.length,
-    overdue: correctiveActions.filter(a => a.status === 'Overdue').length,
-    inProgress: correctiveActions.filter(a => a.status === 'In Progress').length,
-    complete: correctiveActions.filter(a => a.status === 'Complete').length,
-    avgProgress: Math.round(correctiveActions.reduce((s, a) => s + a.percentComplete, 0) / (correctiveActions.length || 1)),
-  }), [correctiveActions]);
+    total: visibleActions.length,
+    overdue: visibleActions.filter(isCorrectiveActionOverdue).length,
+    inProgress: visibleActions.filter(a => a.status === 'In Progress').length,
+    complete: visibleActions.filter(a => a.status === 'Complete').length,
+    avgProgress: Math.round(visibleActions.reduce((s, a) => s + a.percentComplete, 0) / (visibleActions.length || 1)),
+  }), [visibleActions]);
 
   return (
     <AppShell breadcrumbs={[{ label: 'Corrective Actions' }]}>
@@ -77,9 +90,9 @@ function CorrectiveActionsContent() {
             <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => downloadCsv('corrective-actions', filtered.map(a => ({ ID: a.id, Title: a.title, Owner: a.owner, Priority: a.priority, Due: a.dueDate, Status: a.status, Progress: `${a.percentComplete}%` })))}>
               <Download className="h-3.5 w-3.5" /> Export
             </Button>
-            <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push('/corrective-actions/new')}>
+            {canCreate && <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push('/corrective-actions/new')}>
               <Plus className="h-3.5 w-3.5" /> New Action
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -213,6 +226,7 @@ function CorrectiveActionsContent() {
           {selected && (() => {
             const linkedGap = psiGaps.find(g => g.id === selected.linkedPSIGapId);
             const site = sites.find(s => s.id === selected.linkedSiteId);
+            const canEditAction = canUpdateAssigned && selected.owner === currentUser.name;
             return (
               <>
                 <SheetHeader className="pb-4">
@@ -238,8 +252,21 @@ function CorrectiveActionsContent() {
                         <p className="text-xs">{selected.nextStep}</p>
                       </div>
                     )}
-                    <div className="grid grid-cols-2 gap-3"><div><p className="text-[11px] text-muted-foreground mb-1">Update status</p><select className="h-8 w-full rounded-md border bg-background px-2 text-xs" value={selected.status} onChange={e=>{const status=e.target.value as CorrectiveActionStatus;const progress=status==='Complete'?100:selected.percentComplete;updateCAStatus(selected.id,status,progress);setSelected({...selected,status,percentComplete:progress});}}>{STATUSES.map(status=><option key={status}>{status}</option>)}</select></div><div><p className="text-[11px] text-muted-foreground mb-1">Progress</p><input aria-label="Action progress" type="range" min="0" max="100" step="5" value={selected.percentComplete} onChange={e=>{const progress=Number(e.target.value);updateCAStatus(selected.id,selected.status,progress);setSelected({...selected,percentComplete:progress});}} className="w-full h-8"/></div></div>
-                    <div><p className="text-[11px] text-muted-foreground mb-1">Next step</p><Input value={selected.nextStep} onChange={e=>{updateCANextStep(selected.id,e.target.value);setSelected({...selected,nextStep:e.target.value});}} className="h-8 text-xs" /></div>
+                    {canAssign && (
+                      <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
+                        <p className="text-xs font-semibold">Assignment Controls</p>
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          <div><p className="text-[11px] text-muted-foreground mb-1">Owner</p><select className="h-8 w-full rounded-md border bg-background px-2 text-xs" value={selected.owner} onChange={e=>{const owner=e.target.value;updateCAAssignment(selected.id,{owner});setSelected({...selected,owner});}}>{users.filter(user=>user.role==='Operations Manager').map(user=><option key={user.id} value={user.name}>{user.name}</option>)}</select></div>
+                          <div><p className="text-[11px] text-muted-foreground mb-1">Priority</p><select className="h-8 w-full rounded-md border bg-background px-2 text-xs" value={selected.priority} onChange={e=>{const priority=e.target.value as Priority;updateCAAssignment(selected.id,{priority});setSelected({...selected,priority});}}>{PRIORITIES.map(priority=><option key={priority}>{priority}</option>)}</select></div>
+                          <div><p className="text-[11px] text-muted-foreground mb-1">Due date</p><Input type="date" value={selected.dueDate} onChange={e=>{const dueDate=e.target.value;updateCAAssignment(selected.id,{dueDate});setSelected({...selected,dueDate});}} className="h-8 text-xs" /></div>
+                        </div>
+                      </div>
+                    )}
+                    {canEditAction && <div className="space-y-3 rounded-lg border bg-muted/20 p-3">
+                      <p className="text-xs font-semibold">Work Progress</p>
+                      <div className="grid grid-cols-2 gap-3"><div><p className="text-[11px] text-muted-foreground mb-1">Update status</p><select className="h-8 w-full rounded-md border bg-background px-2 text-xs" value={selected.status} onChange={e=>{const status=e.target.value as CorrectiveActionStatus;updateCAStatus(selected.id,status,selected.percentComplete);setSelected({...selected,status});}}>{(['Assigned','In Progress','Blocked','Evidence Required','Submitted for Review'] as CorrectiveActionStatus[]).map(status=><option key={status}>{status}</option>)}</select></div><div><p className="text-[11px] text-muted-foreground mb-1">Progress</p><input aria-label="Action progress" type="range" min="0" max="100" step="5" value={selected.percentComplete} onChange={e=>{const progress=Number(e.target.value);updateCAStatus(selected.id,selected.status,progress);setSelected({...selected,percentComplete:progress});}} className="w-full h-8"/></div></div>
+                      <div><p className="text-[11px] text-muted-foreground mb-1">Next step or work note</p><Input value={selected.nextStep} onChange={e=>{updateCANextStep(selected.id,e.target.value);setSelected({...selected,nextStep:e.target.value});}} className="h-8 text-xs" /></div>
+                    </div>}
                     <div className="space-y-1.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="text-muted-foreground">Progress</span>
@@ -281,9 +308,9 @@ function CorrectiveActionsContent() {
                         ))}
                       </div>
                     </div>
-                    <Button className="w-full h-8 text-xs gap-1.5" onClick={() => { setDrawerOpen(false); router.push(`/evidence/upload?action=${selected.id}${selected.linkedPSIGapId?`&gap=${selected.linkedPSIGapId}`:''}`); }}>
+                    {canUpload && selected.owner === currentUser.name && <Button className="w-full h-8 text-xs gap-1.5" onClick={() => { setDrawerOpen(false); router.push(`/evidence/upload?action=${selected.id}${selected.linkedPSIGapId?`&gap=${selected.linkedPSIGapId}`:''}`); }}>
                       <Upload className="h-3.5 w-3.5" /> Upload Evidence
-                    </Button>
+                    </Button>}
                   </TabsContent>
 
                   <TabsContent value="evidence" className="mt-4">

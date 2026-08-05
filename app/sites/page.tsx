@@ -25,14 +25,14 @@ const SITE_TYPES = ['Compressor Station', 'Transmission Pipeline', 'Metering Sta
 
 export default function SitesPage() {
   const router = useRouter();
-  const { sites, psiGaps, correctiveActions, auditFindings, evidence, currentRole } = useAppStore();
+  const { sites, psiGaps, correctiveActions, auditFindings, evidence, currentRole, currentUser } = useAppStore();
 
   const [search, setSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<RiskLevel | ''>('');
   const [typeFilter, setTypeFilter] = useState('');
   const [viewMode, setViewMode] = useState<'card' | 'table'>('card');
 
-  const liveSites = sites.map(site => ({
+  const liveSites = sites.filter(site => currentRole === 'Admin' || currentUser.assignedSites.includes(site.id)).map(site => ({
     ...site,
     openPSIGapCount: psiGaps.filter(g => g.siteId === site.id && g.closeoutStatus === 'Open').length,
     openCorrectiveActionCount: correctiveActions.filter(a => a.linkedSiteId === site.id && a.status !== 'Complete').length,

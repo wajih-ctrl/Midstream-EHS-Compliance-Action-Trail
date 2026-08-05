@@ -21,6 +21,7 @@ import { format, differenceInDays } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { downloadText } from '@/lib/export';
+import { hasCapability } from '@/lib/permissions';
 
 const LIFECYCLE_STEPS = [
   { key: 'Open', label: 'Identified', icon: <ShieldAlert className="h-3.5 w-3.5" /> },
@@ -41,7 +42,7 @@ function getStepIndex(status: string) {
 export default function PSIGapDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const { psiGaps, sites, evidence, correctiveActions, auditFindings, fieldNotes, activityFeed, updatePSIGapStatus, closePSIGap, addCommentToPSIGap, currentRole, currentUser } = useAppStore();
+  const { psiGaps, sites, evidence, correctiveActions, auditFindings, fieldNotes, activityFeed, updatePSIGapStatus, closePSIGap, reopenPSIGap, addCommentToPSIGap, currentRole, currentUser } = useAppStore();
 
   const gapId = params.gapId as string;
   const gap = psiGaps.find(g => g.id === gapId);
@@ -79,14 +80,16 @@ export default function PSIGapDetailPage() {
     && gap.uploadedEvidenceIds.length >= gap.requiredEvidenceTypes.length
     && gapEvidence.length > 0
     && gapEvidence.every(item => item.reviewStatus === 'Approved');
+  const canAssign = hasCapability(currentRole, 'assignWork');
+  const canClose = hasCapability(currentRole, 'closePSIGap');
+  const canReopen = hasCapability(currentRole, 'reopenPSIGap');
+  const canUpload = hasCapability(currentRole, 'uploadEvidence') && gapActions.some(action => action.owner === currentUser.name);
+  const canComment = ['EHS Manager', 'Auditor / Reviewer', 'Compliance Manager'].includes(currentRole);
 
   const canTransitionTo = (status: string): boolean => {
     if (gap.closeoutStatus === 'Closed') return false;
-    if (status === 'Under Review' && gap.uploadedEvidenceIds.length === 0) return false;
-    if (status === 'Closed' && (gap.status !== 'Under Review' || !evidenceReady)) return false;
-    if (currentRole === 'Compliance Manager') return true;
-    if (currentRole === 'EHS Manager') return ['Assigned', 'In Progress', 'Evidence Pending'].includes(status);
-    if (currentRole === 'Operations Manager') return ['In Progress', 'Evidence Pending'].includes(status);
+    if (status === 'Closed') return canClose && gap.status === 'Under Review' && evidenceReady;
+    if (canAssign) return status === 'Assigned';
     return false;
   };
 
@@ -139,12 +142,15 @@ export default function PSIGapDetailPage() {
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push(`/evidence/upload?gap=${gap.id}`)}>
+            {canUpload && <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => { const action=gapActions.find(item=>item.owner===currentUser.name); router.push(`/evidence/upload?action=${action?.id}&gap=${gap.id}`); }}>
               <Upload className="h-3.5 w-3.5" /> Upload Evidence
-            </Button>
-            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push(`/corrective-actions/new?gap=${gap.id}`)}>
+            </Button>}
+            {canAssign && <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push(`/corrective-actions/new?gap=${gap.id}`)}>
               <Wrench className="h-3.5 w-3.5" /> Link Action
-            </Button>
+            </Button>}
+            {canReopen && gap.closeoutStatus === 'Closed' && <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => { reopenPSIGap(gap.id); toast.success('PSI gap reopened for additional review'); }}>
+              <RefreshCw className="h-3.5 w-3.5" /> Reopen Gap
+            </Button>}
           </div>
         </div>
 
@@ -261,7 +267,8 @@ export default function PSIGapDetailPage() {
                       <CheckCircle2 className="h-3.5 w-3.5" /> Comment added
                     </div>
                   )}
-                  <div className="flex gap-2">
+                  {gap.comments.length > 0 && <div className="mb-3 space-y-2">{gap.comments.map(item => <div key={item.id} className="rounded-md border bg-muted/30 p-2.5"><div className="flex items-center justify-between gap-2 text-[11px]"><span className="font-semibold">{item.author} · {item.authorRole}</span><span className="text-muted-foreground">{format(new Date(item.timestamp), 'MMM d, yyyy')}</span></div><p className="mt-1 text-xs leading-relaxed">{item.content}</p></div>)}</div>}
+                  {canComment && <><div className="flex gap-2">
                     <Textarea
                       placeholder="Add a comment or note…"
                       value={comment} onChange={e => setComment(e.target.value)}
@@ -269,10 +276,10 @@ export default function PSIGapDetailPage() {
                     />
                   </div>
                   <div className="flex justify-end mt-2">
-                    <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5" onClick={postComment}>
+                    <Button size="sm" variant="outline" disabled={!comment.trim()} className="h-7 text-xs gap-1.5" onClick={postComment}>
                       <MessageSquare className="h-3.5 w-3.5" /> Post Comment
                     </Button>
-                  </div>
+                  </div></>}
                 </div>
               </TabsContent>
 
@@ -304,10 +311,12 @@ export default function PSIGapDetailPage() {
                                 <Eye className="h-3 w-3" />
                               </Button>
                             </div>
-                          ) : (
-                            <Button size="sm" variant="outline" className="h-6 text-xs gap-1" onClick={() => router.push(`/evidence/upload?gap=${gap.id}`)}>
+                          ) : canUpload ? (
+                            <Button size="sm" variant="outline" className="h-6 text-xs gap-1" onClick={() => { const action=gapActions.find(item=>item.owner===currentUser.name); router.push(`/evidence/upload?action=${action?.id}&gap=${gap.id}`); }}>
                               <Upload className="h-3 w-3" /> Upload
                             </Button>
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground">Not uploaded</span>
                           )}
                         </div>
                       );
@@ -342,9 +351,9 @@ export default function PSIGapDetailPage() {
                   </div>
                 )}
 
-                <Button className="w-full h-9 text-sm gap-2" variant="outline" onClick={() => router.push(`/evidence/upload?gap=${gap.id}`)}>
+                {canUpload && <Button className="w-full h-9 text-sm gap-2" variant="outline" onClick={() => { const action=gapActions.find(item=>item.owner===currentUser.name); router.push(`/evidence/upload?action=${action?.id}&gap=${gap.id}`); }}>
                   <FilePlus className="h-4 w-4" /> Upload New Evidence File
-                </Button>
+                </Button>}
               </TabsContent>
 
               {/* Corrective Actions */}
@@ -505,9 +514,9 @@ export default function PSIGapDetailPage() {
                 <div className={cn('h-full rounded-full', evidenceProgress === 100 ? 'bg-emerald-500' : 'bg-primary')} style={{ width: `${evidenceProgress}%` }} />
               </div>
               <p className="text-[11px] text-muted-foreground">{gap.uploadedEvidenceIds.length} of {gap.requiredEvidenceTypes.length} evidence types uploaded</p>
-              <Button variant="outline" size="sm" className="w-full mt-3 h-7 text-xs gap-1.5" onClick={() => router.push(`/evidence/upload?gap=${gap.id}`)}>
+              {canUpload && <Button variant="outline" size="sm" className="w-full mt-3 h-7 text-xs gap-1.5" onClick={() => { const action=gapActions.find(item=>item.owner===currentUser.name); router.push(`/evidence/upload?action=${action?.id}&gap=${gap.id}`); }}>
                 <Upload className="h-3 w-3" /> Upload Evidence
-              </Button>
+              </Button>}
             </div>
 
             {/* Quick Actions */}
@@ -525,11 +534,6 @@ export default function PSIGapDetailPage() {
                     toast.success('Gap closed with Compliance Manager approval and closeout record');
                   }}>
                     <CheckCircle2 className="h-3.5 w-3.5" /> Approve & Close Gap
-                  </Button>
-                )}
-                {(currentRole === 'Auditor / Reviewer') && gap.status === 'Under Review' && (
-                  <Button variant="outline" size="sm" className="w-full h-8 text-xs gap-1.5 justify-start border-red-200 text-red-600 hover:bg-red-50" onClick={() => handleStatusChange('Evidence Pending')}>
-                    <XCircle className="h-3.5 w-3.5" /> Recommend Rejection
                   </Button>
                 )}
                 <Link href={`/closeout-trail?gap=${gap.id}`} className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'w-full h-8 text-xs gap-1.5 justify-start')}>

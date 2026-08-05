@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
 import { downloadCsv } from '@/lib/export';
 import { format, differenceInDays } from 'date-fns';
 import type { RiskLevel, PSIGapStatus } from '@/lib/types';
+import { hasCapability } from '@/lib/permissions';
 
 type SortField = 'id' | 'title' | 'riskLevel' | 'dueDate' | 'status' | 'owner';
 type SortDir = 'asc' | 'desc';
@@ -31,7 +32,15 @@ const RISK_SORT_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
 function PSIGapsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { psiGaps, sites, currentRole } = useAppStore();
+  const { psiGaps, sites, fieldNotes, correctiveActions, currentRole, currentUser } = useAppStore();
+  const canCreate = hasCapability(currentRole, 'createPSIGap');
+  const visibleGaps = useMemo(() => currentRole === 'Field Supervisor'
+    ? psiGaps.filter(gap => fieldNotes.some(note => note.submittedBy === currentUser.name && gap.linkedFieldNoteIds.includes(note.id)))
+    : currentRole === 'EHS Manager'
+      ? psiGaps.filter(gap => currentUser.assignedSites.includes(gap.siteId))
+    : currentRole === 'Operations Manager'
+      ? psiGaps.filter(gap => correctiveActions.some(action => action.owner === currentUser.name && action.linkedPSIGapId === gap.id))
+      : psiGaps, [correctiveActions, currentRole, currentUser.name, fieldNotes, psiGaps]);
 
   const [search, setSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<RiskLevel | ''>(
@@ -54,7 +63,7 @@ function PSIGapsContent() {
   };
 
   const filtered = useMemo(() => {
-    let items = psiGaps.filter(g => {
+    let items = visibleGaps.filter(g => {
       const matchSearch = !search || [g.id, g.title, g.owner, g.requirementCategory, g.equipmentSystem]
         .some(v => v.toLowerCase().includes(search.toLowerCase()));
       const matchRisk = priorityFilter ? (g.riskLevel === 'high' || g.riskLevel === 'critical') : (!riskFilter || g.riskLevel === riskFilter);
@@ -80,18 +89,18 @@ function PSIGapsContent() {
       return sortDir === 'asc' ? cmp : -cmp;
     });
     return items;
-  }, [psiGaps, search, riskFilter, statusFilter, categoryFilter, siteFilter, closeoutFilter, dueWeekOnly, sortField, sortDir, priorityFilter]);
+  }, [visibleGaps, search, riskFilter, statusFilter, categoryFilter, siteFilter, closeoutFilter, dueWeekOnly, sortField, sortDir, priorityFilter]);
 
   const stats = useMemo(() => ({
-    total: psiGaps.filter(g => g.closeoutStatus === 'Open').length,
-    critical: psiGaps.filter(g => g.riskLevel === 'critical' && g.closeoutStatus === 'Open').length,
-    overdue: psiGaps.filter(g => g.status === 'Overdue' || (g.closeoutStatus === 'Open' && differenceInDays(new Date(g.dueDate), new Date()) < 0)).length,
-    dueThisWeek: psiGaps.filter(g => {
+    total: visibleGaps.filter(g => g.closeoutStatus === 'Open').length,
+    critical: visibleGaps.filter(g => g.riskLevel === 'critical' && g.closeoutStatus === 'Open').length,
+    overdue: visibleGaps.filter(g => g.status === 'Overdue' || (g.closeoutStatus === 'Open' && differenceInDays(new Date(g.dueDate), new Date()) < 0)).length,
+    dueThisWeek: visibleGaps.filter(g => {
       const d = differenceInDays(new Date(g.dueDate), new Date());
       return g.closeoutStatus === 'Open' && d >= 0 && d <= 7;
     }).length,
-    closed: psiGaps.filter(g => g.closeoutStatus === 'Closed').length,
-  }), [psiGaps]);
+    closed: visibleGaps.filter(g => g.closeoutStatus === 'Closed').length,
+  }), [visibleGaps]);
 
   const activeFilters = [
     riskFilter && { label: `Risk: ${riskFilter}`, clear: () => setRiskFilter('') },
@@ -122,9 +131,9 @@ function PSIGapsContent() {
             <Button variant="outline" size="sm" className="gap-1.5 text-xs h-8" onClick={() => downloadCsv('psi-gaps', filtered.map(g => ({ ID: g.id, Title: g.title, Category: g.requirementCategory, Risk: g.riskLevel, Owner: g.owner, Due: g.dueDate, Status: g.status, Closeout: g.closeoutStatus })))}>
               <Download className="h-3.5 w-3.5" /> Export
             </Button>
-            <Button size="sm" className="gap-1.5 text-xs h-8" onClick={() => router.push('/psi-gaps/new')}>
+            {canCreate && <Button size="sm" className="gap-1.5 text-xs h-8" onClick={() => router.push('/psi-gaps/new')}>
               <Plus className="h-3.5 w-3.5" /> Add PSI Gap
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -311,9 +320,9 @@ function PSIGapsContent() {
                 <Button variant="outline" size="sm" onClick={() => { setSearch(''); setRiskFilter(''); setStatusFilter(''); setCategoryFilter(''); setSiteFilter(''); setCloseoutFilter(''); setDueWeekOnly(false); }}>
                   Clear filters
                 </Button>
-                <Button size="sm" onClick={() => router.push('/psi-gaps/new')} className="gap-1.5">
+                {canCreate && <Button size="sm" onClick={() => router.push('/psi-gaps/new')} className="gap-1.5">
                   <Plus className="h-3.5 w-3.5" /> Add PSI Gap
-                </Button>
+                </Button>}
               </div>
             </div>
           )}

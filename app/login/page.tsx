@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { roleDisplayName } from '@/lib/permissions';
 
 const roleConfig: Record<UserRole, {
   icon: LucideIcon;
@@ -37,7 +38,7 @@ const roleConfig: Record<UserRole, {
     color: 'text-indigo-700 bg-indigo-50 border-indigo-100',
     selectedClass: 'border-indigo-500 bg-indigo-50/70 ring-indigo-500/20',
     description: 'Makes the final compliance decision after reviewer recommendations and closes PSI gaps with verified evidence.',
-    capabilities: ['Final evidence decision', 'Approve or reject closeout', 'Close PSI gaps', 'Monitor compliance deadlines'],
+    capabilities: ['Review auditor recommendations', 'Approve or reject evidence', 'Reopen items when needed', 'Close PSI gaps'],
   },
   'EHS Manager': {
     icon: ClipboardList,
@@ -58,21 +59,21 @@ const roleConfig: Record<UserRole, {
     color: 'text-blue-700 bg-blue-50 border-blue-100',
     selectedClass: 'border-blue-500 bg-blue-50/70 ring-blue-500/20',
     description: 'Completes assigned corrective actions, updates progress and next steps, and uploads supporting evidence.',
-    capabilities: ['Complete assigned actions', 'Update progress', 'Upload evidence', 'Track due dates'],
+    capabilities: ['Complete assigned actions', 'Update progress and notes', 'Upload evidence', 'Submit work for review'],
   },
   'Auditor / Reviewer': {
     icon: FileSearch,
     color: 'text-purple-700 bg-purple-50 border-purple-100',
     selectedClass: 'border-purple-500 bg-purple-50/70 ring-purple-500/20',
     description: 'Reviews submitted evidence, adds comments, and recommends approval or rejection to Compliance.',
-    capabilities: ['Review evidence', 'Add reviewer comments', 'Recommend approval', 'Recommend rejection'],
+    capabilities: ['Review findings and evidence', 'Add reviewer comments', 'Recommend approval', 'Recommend rejection'],
   },
   'Admin': {
     icon: UserCog,
     color: 'text-slate-700 bg-slate-100 border-slate-200',
     selectedClass: 'border-slate-500 bg-slate-100/80 ring-slate-500/20',
     description: 'Manages demo users, settings, sites, assets, taxonomies, and mock data only.',
-    capabilities: ['Manage demo users', 'Manage sites and assets', 'Configure settings', 'Reset mock data'],
+    capabilities: ['Manage users and roles', 'Manage sites and assets', 'Configure reference data', 'Manage settings and demo data'],
   },
 };
 
@@ -161,7 +162,7 @@ export default function LoginPage() {
             </div>
             {selected && selectedUser && (
               <Button onClick={handleEnter} disabled={entering} className="h-10 shrink-0 gap-2 rounded-lg px-4 text-sm">
-                {entering ? 'Opening workspace...' : `Continue as ${selected}`}
+                {entering ? 'Opening workspace...' : `Continue as ${roleDisplayName(selected)}`}
                 <ChevronRight className="h-4 w-4" />
               </Button>
             )}
@@ -201,7 +202,7 @@ export default function LoginPage() {
                       <Icon className="h-5 w-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-sm font-semibold leading-tight text-slate-950">{user.role}</p>
+                      <p className="text-sm font-semibold leading-tight text-slate-950">{roleDisplayName(user.role)}</p>
                       <div className="mt-1 flex items-center gap-1.5 text-xs text-slate-500">
                         <UserAvatar name={user.name} size="xs" />
                         <span>{user.name}</span>
@@ -250,11 +251,11 @@ export default function LoginPage() {
                 <UserAvatar name={selectedUser.name} size="md" />
                 <div>
                   <p className="text-sm font-semibold text-slate-950">{selectedUser.name}</p>
-                  <p className="text-xs text-slate-500">Selected demo role: {selected}</p>
+                  <p className="text-xs text-slate-500">Selected demo role: {roleDisplayName(selected)}</p>
                 </div>
               </div>
               <Button onClick={handleEnter} disabled={entering} className="h-10 gap-2 rounded-lg text-sm">
-                {entering ? 'Opening workspace...' : `Continue as ${selected}`}
+                {entering ? 'Opening workspace...' : `Continue as ${roleDisplayName(selected)}`}
                 <ChevronRight className="h-4 w-4" />
               </Button>
             </div>

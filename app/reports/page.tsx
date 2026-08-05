@@ -19,6 +19,7 @@ import {
 import { differenceInDays, subDays, format, startOfMonth, eachMonthOfInterval, subMonths } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { downloadCsv } from '@/lib/export';
+import { isCorrectiveActionOverdue } from '@/lib/workflow';
 
 const CATEGORY_COLORS = ['#6366f1', '#3b82f6', '#06b6d4', '#10b981', '#f59e0b', '#f97316', '#ef4444', '#8b5cf6'];
 
@@ -90,12 +91,12 @@ export default function ReportsPage() {
   const radarData = useMemo(() => sites.slice(0, 4).map(s => ({
     site: s.siteCode,
     'Open Gaps': openGaps.filter(g => g.siteId === s.id).length,
-    'Overdue Actions': correctiveActions.filter(a => a.status === 'Overdue' && a.linkedSiteId === s.id).length,
+    'Overdue Actions': correctiveActions.filter(a => isCorrectiveActionOverdue(a) && a.linkedSiteId === s.id).length,
     'Pending Evidence': evidence.filter(e => e.reviewStatus === 'Pending Review' && openGaps.some(g => g.siteId === s.id && g.id === e.linkedPSIGapId)).length,
     'Audit Findings': auditFindings.filter(f => f.siteId === s.id).length,
   })), [sites, correctiveActions, evidence, openGaps, auditFindings]);
 
-  const overdueCount = correctiveActions.filter(a => a.status === 'Overdue').length;
+  const overdueCount = correctiveActions.filter(isCorrectiveActionOverdue).length;
   const evidenceApprovalRate = evidence.length > 0 ? Math.round((evidence.filter(e => e.reviewStatus === 'Approved').length / evidence.length) * 100) : 0;
   const closureRate = psiGaps.length > 0 ? Math.round((closedGaps.length / psiGaps.length) * 100) : 0;
 

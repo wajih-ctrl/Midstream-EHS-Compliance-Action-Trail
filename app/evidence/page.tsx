@@ -23,6 +23,7 @@ import { downloadCsv } from '@/lib/export';
 import { format } from 'date-fns';
 import { toast } from 'sonner';
 import type { Evidence, EvidenceType, EvidenceStatus } from '@/lib/types';
+import { hasCapability } from '@/lib/permissions';
 
 const EVIDENCE_TYPES: EvidenceType[] = ['Photo', 'Document', 'Inspection Note', 'Engineer Sign-Off', 'Updated Drawing', 'Datasheet', 'Field Verification'];
 const REVIEW_STATUSES: EvidenceStatus[] = ['Missing', 'Draft', 'Uploaded', 'Pending Review', 'Approved', 'Rejected', 'Replacement Requested'];
@@ -52,9 +53,19 @@ export default function EvidencePage() {
   const [reviewOpen, setReviewOpen] = useState(false);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewDecision, setReviewDecision] = useState<'approve' | 'reject' | null>(null);
-  const canRecommendEvidence = currentRole === 'Auditor / Reviewer';
-  const canMakeFinalDecision = currentRole === 'Compliance Manager';
-  const canActOnEvidence = canRecommendEvidence || canMakeFinalDecision;
+  const canRecommendEvidence = hasCapability(currentRole, 'recommendEvidence');
+  const canMakeFinalDecision = hasCapability(currentRole, 'finalEvidenceDecision');
+  const canUploadEvidence = hasCapability(currentRole, 'uploadEvidence');
+  const assignedActionIds = useMemo(() => correctiveActions
+    .filter(action => action.owner === currentUser.name)
+    .map(action => action.id), [correctiveActions, currentUser.name]);
+  const visibleEvidence = useMemo(() => currentRole === 'Operations Manager'
+    ? evidence.filter(item => item.uploadedBy === currentUser.name || (item.linkedCorrectiveActionId && assignedActionIds.includes(item.linkedCorrectiveActionId)))
+    : evidence, [assignedActionIds, currentRole, currentUser.name, evidence]);
+  const canActOnSelectedEvidence = Boolean(selected) && (
+    (canRecommendEvidence && selected?.reviewStatus === 'Pending Review' && !selected.reviewRecommendation)
+    || (canMakeFinalDecision && selected?.reviewStatus === 'Pending Review' && Boolean(selected.reviewRecommendation))
+  );
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -62,7 +73,7 @@ export default function EvidencePage() {
     const status = params.get('status');
     const type = params.get('type');
     const gap = params.get('gap');
-    const item = evidence.find(ev => ev.id === id);
+    const item = visibleEvidence.find(ev => ev.id === id);
 
     if (status && REVIEW_STATUSES.includes(status as EvidenceStatus)) {
       setStatusFilter(status as EvidenceStatus);
@@ -77,26 +88,26 @@ export default function EvidencePage() {
       setSelected(item);
       setReviewOpen(true);
     }
-  }, [evidence]);
+  }, [visibleEvidence]);
 
-  const filtered = useMemo(() => evidence.filter(e => {
+  const filtered = useMemo(() => visibleEvidence.filter(e => {
     const matchSearch = !search || [e.title, e.mockFileName, e.uploadedBy, e.evidenceType]
       .some(v => v.toLowerCase().includes(search.toLowerCase()));
     const matchType = !typeFilter || e.evidenceType === typeFilter;
     const matchStatus = !statusFilter || e.reviewStatus === statusFilter;
     const matchGap = !gapFilter || e.linkedPSIGapId === gapFilter;
     return matchSearch && matchType && matchStatus && matchGap;
-  }), [evidence, search, typeFilter, statusFilter, gapFilter]);
+  }), [visibleEvidence, search, typeFilter, statusFilter, gapFilter]);
 
   const stats = useMemo(() => ({
-    total: evidence.length,
-    pending: evidence.filter(e => e.reviewStatus === 'Pending Review').length,
-    approved: evidence.filter(e => e.reviewStatus === 'Approved').length,
-    rejected: evidence.filter(e => e.reviewStatus === 'Rejected').length,
-  }), [evidence]);
+    total: visibleEvidence.length,
+    pending: visibleEvidence.filter(e => e.reviewStatus === 'Pending Review').length,
+    approved: visibleEvidence.filter(e => e.reviewStatus === 'Approved').length,
+    rejected: visibleEvidence.filter(e => e.reviewStatus === 'Rejected').length,
+  }), [visibleEvidence]);
 
   function handleReview() {
-    if (!selected || !reviewDecision) return;
+    if (!selected || !reviewDecision || !canActOnSelectedEvidence) return;
     if (canRecommendEvidence) {
       recommendEvidence(
         selected.id,
@@ -141,9 +152,9 @@ export default function EvidencePage() {
             <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => downloadCsv('evidence-library', filtered.map(e => ({ ID: e.id, File: e.mockFileName, Type: e.evidenceType, UploadedBy: e.uploadedBy, Uploaded: e.uploadDate, Status: e.reviewStatus })))}>
               <Download className="h-3.5 w-3.5" /> Export
             </Button>
-            <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push('/evidence/upload')}>
+            {canUploadEvidence && <Button size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push('/evidence/upload')}>
               <Upload className="h-3.5 w-3.5" /> Upload Evidence
-            </Button>
+            </Button>}
           </div>
         </div>
 
@@ -259,9 +270,9 @@ export default function EvidencePage() {
               <FolderOpen className="h-10 w-10 text-muted-foreground/30 mx-auto mb-3" />
               <p className="font-medium text-sm mb-1">No evidence found</p>
               <p className="text-xs text-muted-foreground mb-4">Upload evidence files and link them to PSI gaps or corrective actions.</p>
-              <Button size="sm" onClick={() => router.push('/evidence/upload')} className="gap-1.5">
+              {canUploadEvidence && <Button size="sm" onClick={() => router.push('/evidence/upload')} className="gap-1.5">
                 <Upload className="h-3.5 w-3.5" /> Upload Evidence
-              </Button>
+              </Button>}
             </div>
           )}
         </div>
@@ -271,7 +282,7 @@ export default function EvidencePage() {
       <Dialog open={reviewOpen} onOpenChange={setReviewOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle className="text-base">Review Evidence</DialogTitle>
+            <DialogTitle className="text-base">{canActOnSelectedEvidence ? 'Review Evidence' : 'Evidence Details'}</DialogTitle>
             <DialogDescription className="text-xs">
               {selected?.mockFileName} · {selected?.evidenceType}
             </DialogDescription>
@@ -321,14 +332,14 @@ export default function EvidencePage() {
                 </div>
               )}
 
-              {canActOnEvidence ? (
+              {canActOnSelectedEvidence ? (
                 <>
                   <div>
                     <label className="text-xs font-medium text-muted-foreground">
                       {canRecommendEvidence ? 'Reviewer Recommendation Comment' : 'Final Decision Comment'}
                     </label>
                     <Textarea
-                      placeholder={canRecommendEvidence ? 'Add a recommendation comment (optional)...' : 'Add a final decision comment (optional)...'}
+                      placeholder={canRecommendEvidence ? 'Add the reason for your recommendation...' : 'Add a final decision comment (optional)...'}
                       value={reviewComment}
                       onChange={e => setReviewComment(e.target.value)}
                       className="mt-1 min-h-[70px] text-sm resize-none"
@@ -361,8 +372,8 @@ export default function EvidencePage() {
           )}
           <DialogFooter className="gap-2">
             <Button variant="outline" size="sm" onClick={() => { setReviewOpen(false); setReviewDecision(null); }}>Cancel</Button>
-            {canActOnEvidence && (
-              <Button size="sm" disabled={!reviewDecision} onClick={handleReview}
+            {canActOnSelectedEvidence && (
+              <Button size="sm" disabled={!reviewDecision || (canRecommendEvidence && !reviewComment.trim())} onClick={handleReview}
                 className={cn(reviewDecision === 'approve' ? 'bg-emerald-600 hover:bg-emerald-700' : reviewDecision === 'reject' ? 'bg-red-600 hover:bg-red-700' : '')}>
                 {canRecommendEvidence
                   ? 'Submit Recommendation'

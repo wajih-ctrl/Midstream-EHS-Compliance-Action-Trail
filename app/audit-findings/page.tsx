@@ -12,15 +12,17 @@ import { Input } from '@/components/ui/input';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from '@/components/ui/sheet';
 import {
   FileSearch, Search, ArrowRight, Link2, Calendar, User, Eye,
-  Building2, CheckCircle2, AlertTriangle, AlertOctagon, Plus, ChevronRight,
+  Building2, CheckCircle2, AlertTriangle, AlertOctagon, ChevronRight,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { format, differenceInDays } from 'date-fns';
 import type { AuditFinding, RiskLevel } from '@/lib/types';
+import { hasCapability } from '@/lib/permissions';
 
 export default function AuditFindingsPage() {
   const router = useRouter();
-  const { auditFindings, sites, psiGaps, correctiveActions } = useAppStore();
+  const { auditFindings, sites, psiGaps, correctiveActions, currentRole } = useAppStore();
+  const canCreateGap = hasCapability(currentRole, 'createPSIGap');
 
   const [search, setSearch] = useState('');
   const [riskFilter, setRiskFilter] = useState<RiskLevel | ''>('');
@@ -51,11 +53,6 @@ export default function AuditFindingsPage() {
             <p className="text-sm text-muted-foreground mt-0.5">
               External and internal audit findings linked to PSI gaps and corrective actions.
             </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={() => router.push('/audit-findings/new')}>
-              <Plus className="h-3.5 w-3.5" /> Log Finding
-            </Button>
           </div>
         </div>
 
@@ -263,7 +260,7 @@ export default function AuditFindingsPage() {
                     </div>
                   )}
 
-                  {!linkedGap && (
+                  {canCreateGap && !linkedGap && (
                     <Button className="w-full text-xs h-8 gap-1.5" variant="outline" onClick={() => { setDrawerOpen(false); router.push(`/psi-gaps/new?audit=${selected.id}&title=${encodeURIComponent(selected.title)}&site=${selected.siteId}`); }}>
                       <Link2 className="h-3.5 w-3.5" /> Link to PSI Gap
                     </Button>
